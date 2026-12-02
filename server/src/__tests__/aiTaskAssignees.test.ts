@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ project: vi.fn(), members: vi.fn(), create: vi.fn(), transaction: vi.fn(), broadcast: vi.fn() }));
-vi.mock('../lib/prisma.js', () => ({ prisma: { project: { findFirst: mocks.project }, membership: { findMany: mocks.members }, task: { create: mocks.create }, $transaction: mocks.transaction } }));
+const mocks = vi.hoisted(() => ({ users: vi.fn(), project: vi.fn(), members: vi.fn(), create: vi.fn(), transaction: vi.fn(), broadcast: vi.fn() }));
+vi.mock('../lib/prisma.js', () => ({ prisma: { user: { findMany: mocks.users }, project: { findFirst: mocks.project }, membership: { findMany: mocks.members }, task: { create: mocks.create }, $transaction: mocks.transaction } }));
 vi.mock('../lib/ws.js', () => ({ realtimeChat: { broadcastToOrganization: mocks.broadcast } }));
 vi.mock('../modules/tasks/task.ai.service.js', () => ({ taskAiService: {} }));
 import { taskService } from '../modules/tasks/task.service.js';
@@ -10,11 +10,14 @@ describe('AI approval assignees', () => {
  beforeEach(() => {
   vi.clearAllMocks(); mocks.project.mockResolvedValue({ id: 'project', name: 'Project' });
   mocks.members.mockResolvedValue([{ userId: 'one' }, { userId: 'two' }]);
-  mocks.create.mockResolvedValue({ id: 'task' });
+  mocks.users.mockResolvedValue([{ id: 'one', firstName: 'First' }, { id: 'two', firstName: 'Second' }]);
+  mocks.create.mockImplementation(async ({ data }) => ({ id: 'task', ...data }));
   mocks.transaction.mockImplementation((queries) => Promise.all(queries));
  });
  it('saves all unique assignees and a compatible primary assignee', async () => {
-  await taskService.approveAiTasks(ctx, { projectId: 'project', tasks: [{ title: 'Task', priority: 'MEDIUM', assigneeIds: ['one', 'two', 'one'] }] });
+  const result = await taskService.approveAiTasks(ctx, { projectId: 'project', tasks: [{ title: 'Task', priority: 'MEDIUM', assigneeIds: ['one', 'two', 'one'] }] });
+  expect(result.data[0].assignees.map((user: any) => user.id)).toEqual(['one', 'two']);
+  expect(mocks.broadcast).toHaveBeenCalledWith('org', expect.objectContaining({ tasks: result.data }));
   expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ assigneeId: 'one', assigneeIds: ['one', 'two'] }) }));
   expect(mocks.members).toHaveBeenCalledWith(expect.objectContaining({ where: { organizationId: 'org', userId: { in: ['one', 'two'] } } }));
  });

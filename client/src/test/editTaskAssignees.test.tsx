@@ -1,0 +1,21 @@
+import { it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { EditTaskModal } from '../components/tasks/EditTaskModal.js';
+import type { Task } from '../types/task.js';
+const mocks = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn() }));
+vi.mock('../lib/apiClient.js', () => ({ api: mocks }));
+vi.mock('../contexts/ToastContext.js', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+it('keeps multiple selected assignees through background refreshes and saves them', async () => {
+ const members = ['one', 'two'].map((id, index) => ({ id: `membership-${id}`, userId: id, role: 'MEMBER', projectId: 'project', user: { id, firstName: index ? 'Second' : 'First', lastName: 'Person', email: `${id}@example.com` } }));
+ mocks.get.mockResolvedValue(members); mocks.patch.mockResolvedValue({});
+ const task = { id: 'task', title: 'Example', projectId: 'project', assigneeId: 'one', assigneeIds: ['one'], priority: 'MEDIUM', status: 'TODO' } as Task;
+ const props = { isOpen: true, onClose: vi.fn(), onTaskUpdated: vi.fn(), task };
+ const page = render(<EditTaskModal {...props} />);
+ fireEvent.click(await screen.findByText('First Person'));
+ fireEvent.click(screen.getByText('Second Person'));
+ expect(screen.getByText('2 members selected')).toBeInTheDocument();
+ page.rerender(<EditTaskModal {...props} task={{ ...task, status: 'IN_PROGRESS' }} />);
+ expect(screen.getByText('2 members selected')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+ await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/tasks/task', expect.objectContaining({ assigneeIds: ['one', 'two'], assigneeId: 'one' })));
+});

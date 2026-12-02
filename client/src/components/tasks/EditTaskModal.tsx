@@ -71,6 +71,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
   // Dropdown open states
   const [openDropdown, setOpenDropdown] = useState<'priority' | 'status' | 'assignee' | null>(null);
 
+  const initializedTaskRef = useRef<string | null>(null);
   const priorityRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const assigneeRef = useRef<HTMLDivElement>(null);
@@ -95,6 +96,13 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
   }, [openDropdown]);
 
   useEffect(() => {
+    if (!isOpen || !task) {
+      initializedTaskRef.current = null;
+      return;
+    }
+    // Realtime/polling updates must not discard the owner's unsaved selections.
+    if (initializedTaskRef.current === task.id) return;
+    initializedTaskRef.current = task.id;
     if (isOpen && task) {
       setTitle(task.title || '');
       setDescription(task.description || '');
@@ -104,6 +112,8 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
       setEstimatedHours(task.estimatedHours ? String(task.estimatedHours) : '');
       if (task.assigneeIds && task.assigneeIds.length > 0) {
         setAssigneeIds(task.assigneeIds);
+      } else if (task.assignees?.length) {
+        setAssigneeIds(task.assignees.map((assignee) => assignee.id));
       } else if (task.assigneeId) {
         setAssigneeIds([task.assigneeId]);
       } else {

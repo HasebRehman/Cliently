@@ -699,9 +699,11 @@ export class TaskService {
       )
     );
 
+    const enrichedTasks = await this.enrichTasksWithAssignees(createdTasks);
+
     realtimeChat.broadcastToOrganization(ctx.organizationId, {
       type: 'TASKS_BULK_CREATED',
-      tasks: createdTasks,
+      tasks: enrichedTasks,
       projectId: params.projectId,
       organizationId: ctx.organizationId,
       createdBy: ctx.userId,
@@ -710,7 +712,7 @@ export class TaskService {
     return {
       success: true,
       message: `Successfully created and approved ${createdTasks.length} tasks for project "${project.name}".`,
-      data: createdTasks,
+      data: enrichedTasks,
     };
   }
 }
