@@ -108,6 +108,7 @@ model User {
   firstName               String
   lastName                String
   avatarUrl               String?
+  profileAvatar           ProfileAvatar?
   phone                   String?
   emailVerified           Boolean                  @default(false)
   failedLoginAttempts     Int                      @default(0)
@@ -670,3 +671,12 @@ model MeetingAttendee {
   @@map("meeting_attendees")
 }
 
+
+model ProfileAvatar {
+  id          String @id @default(uuid())
+  userId      String @unique
+  contentType String
+  data        Bytes
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@map("profile_avatars")
+}

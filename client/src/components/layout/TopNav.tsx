@@ -142,7 +142,7 @@ export const TopNav: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSide
           >
             <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1B1A55] to-[#535C91] text-white flex items-center justify-center text-xs font-black shadow-md shadow-[#070F2B] overflow-hidden border border-[#535C91]/60">
               {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+                <><span className="absolute">{initials}</span><img key={user.avatarUrl} onError={(event) => { event.currentTarget.style.display = 'none'; }} src={user.avatarUrl} alt={displayName} className="relative w-full h-full object-cover" /></>
               ) : (
                 <span className="font-heading">{initials}</span>
               )}
@@ -166,7 +166,7 @@ export const TopNav: React.FC<{ onToggleSidebar: () => void }> = ({ onToggleSide
               <div className="px-4 py-3 border-b border-[#1B1A55] flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#1B1A55] to-[#535C91] text-white flex items-center justify-center text-sm font-black overflow-hidden shrink-0 shadow-md shadow-[#070F2B] border border-[#535C91]/60">
                   {user?.avatarUrl ? (
-                    <img src={user.avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+                    <><span className="absolute">{initials}</span><img key={user.avatarUrl} onError={(event) => { event.currentTarget.style.display = 'none'; }} src={user.avatarUrl} alt={displayName} className="relative w-full h-full object-cover" /></>
                   ) : (
                     <span className="font-heading">{initials}</span>
                   )}

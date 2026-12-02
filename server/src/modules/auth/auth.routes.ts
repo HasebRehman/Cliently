@@ -1,8 +1,5 @@
 import { Router } from 'express';
 import multer from 'multer';
-import path from 'path';
-import fs from 'fs';
-import crypto from 'crypto';
 import { authController } from './auth.controller.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import { requireAuth } from '../../middlewares/authenticate.js';
@@ -19,36 +16,21 @@ import {
 
 const router = Router();
 
-// Ensure uploads/avatars directory exists
-const avatarsDir = path.join(process.cwd(), 'uploads', 'avatars');
-if (!fs.existsSync(avatarsDir)) {
-  fs.mkdirSync(avatarsDir, { recursive: true });
-}
-
-const avatarStorage = multer.diskStorage({
-  destination: (_req, _file, cb) => {
-    cb(null, avatarsDir);
-  },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    const uniqueId = crypto.randomUUID();
-    cb(null, `avatar-${Date.now()}-${uniqueId}${ext}`);
-  },
-});
-
 const avatarUpload = multer({
-  storage: avatarStorage,
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 5 * 1024 * 1024, // 5MB max avatar limit
   },
   fileFilter: (_req, file, cb) => {
-    if (file.mimetype.startsWith('image/')) {
+    if (['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(new Error('Only image files are allowed for avatars'));
     }
   },
 });
+
+router.get('/avatars/:id', authController.getAvatar);
 
 // Public Authentication Routes (with strict rate limiting & validation)
 router.post(

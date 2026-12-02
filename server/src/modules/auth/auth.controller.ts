@@ -175,11 +175,8 @@ export class AuthController {
         return;
       }
 
-      const host = req.get('host');
-      const protocol = req.protocol;
-      const fileUrl = `${protocol}://${host}/uploads/avatars/${req.file.filename}`;
-
-      const updatedUser = await authService.updateAvatar(req.user!.userId, fileUrl);
+      const updatedUser = await authService.storeAvatar(req.user!.userId, req.file.buffer, req.file.mimetype, `${req.protocol}://${req.get('host')}`);
+      const fileUrl = updatedUser.avatarUrl;
 
       res.status(200).json({
         success: true,
@@ -192,6 +189,17 @@ export class AuthController {
     } catch (error) {
       next(error);
     }
+  }
+
+  async getAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const avatar = await authService.getAvatar(req.params.id);
+      res.setHeader('Content-Type', avatar.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.send(Buffer.from(avatar.data));
+    } catch (error) { next(error); }
   }
 
   async deleteAvatar(req: Request, res: Response, next: NextFunction): Promise<void> {

@@ -161,11 +161,12 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
           <div className="relative group">
             <div className="w-24 h-24 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 border-2 border-blue-400 flex items-center justify-center text-3xl font-black text-white overflow-hidden shadow-lg shadow-blue-600/20">
               {user?.avatarUrl ? (
+                <><span className="absolute">{initials}</span>
                 <img
-                  src={user.avatarUrl}
+                  key={user.avatarUrl} onError={(event) => { event.currentTarget.style.display = 'none'; }} src={user.avatarUrl}
                   alt={displayName}
-                  className="w-full h-full object-cover"
-                />
+                  className="relative w-full h-full object-cover"
+                /></>
               ) : (
                 <span>{initials}</span>
               )}

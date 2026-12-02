@@ -574,22 +574,34 @@ export class AuthService {
   /**
    * 12. Update or Remove Avatar
    */
-  async updateAvatar(userId: string, avatarUrl: string | null) {
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { avatarUrl },
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        avatarUrl: true,
-        emailVerified: true,
-        createdAt: true,
-      },
+  async storeAvatar(userId: string, data: Buffer, contentType: string, baseUrl: string) {
+    const id = crypto.randomUUID();
+    const avatarUrl = `${baseUrl}/api/v1/auth/avatars/${id}`;
+    return prisma.$transaction(async (tx) => {
+      await tx.profileAvatar.deleteMany({ where: { userId } });
+      await tx.profileAvatar.create({ data: { id, userId, data, contentType } });
+      return tx.user.update({
+        where: { id: userId }, data: { avatarUrl },
+        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true, emailVerified: true, createdAt: true },
+      });
     });
+  }
 
-    return user;
+  async getAvatar(id: string) {
+    const avatar = await prisma.profileAvatar.findUnique({ where: { id } });
+    if (!avatar) throw new AppError('Profile photo not found.', 404, 'AVATAR_NOT_FOUND');
+    return avatar;
+  }
+
+  async updateAvatar(userId: string, avatarUrl: string | null) {
+    return prisma.$transaction(async (tx) => {
+      if (avatarUrl === null) await tx.profileAvatar.deleteMany({ where: { userId } });
+      return tx.user.update({
+        where: { id: userId },
+        data: { avatarUrl },
+        select: { id: true, email: true, firstName: true, lastName: true, avatarUrl: true, emailVerified: true, createdAt: true },
+      });
+    });
   }
 }
 
