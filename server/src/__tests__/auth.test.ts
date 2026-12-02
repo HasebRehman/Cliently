@@ -8,6 +8,13 @@ import { hashPassword } from '../utils/passwordPolicy.js';
 import { hashToken } from '../utils/crypto.js';
 import { Role, SubscriptionPlan, SubscriptionStatus } from '@prisma/client';
 
+vi.mock('../lib/email.js', () => ({
+  sendVerificationEmail: vi.fn(),
+  sendPasswordResetEmail: vi.fn(),
+  sendExistingAccountNoticeEmail: vi.fn(),
+}));
+import { sendVerificationEmail } from '../lib/email.js';
+
 // Mock Prisma
 vi.mock('../lib/prisma.js', () => {
   const mockPrisma = {
@@ -124,6 +131,9 @@ describe('Phase 2 Auth Module Security & Workflows', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.message).toContain('Registration successful');
       expect(prisma.$transaction).toHaveBeenCalled();
+      expect(prisma.emailVerificationToken.create).not.toHaveBeenCalled();
+      expect(sendVerificationEmail).not.toHaveBeenCalled();
+      expect(res.body.message).toContain('You can now sign in');
     });
 
     it('returns the identical 201 response when email already exists without revealing account existence', async () => {

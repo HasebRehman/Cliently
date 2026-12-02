@@ -152,3 +152,28 @@ export function getFriendlyErrorMessage(err: unknown): string {
 
   return 'An unexpected error occurred while processing your request. Please try again.';
 }
+
+/**
+ * Resolves a document URL to the appropriate host/environment.
+ * Fixes localhost vs live Render host differences and mixed content issues.
+ */
+export function resolveDocumentUrl(rawUrl: string | undefined | null): string {
+  if (!rawUrl) return '';
+  const uploadIndex = rawUrl.indexOf('/uploads/');
+  if (uploadIndex !== -1) {
+    const relativeUpload = rawUrl.slice(uploadIndex);
+    const isLocalhost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    if (isLocalhost) {
+      // In local dev, use relative URL proxied by Vite or direct localhost:5000
+      return relativeUpload;
+    } else {
+      // On live production (e.g. Vercel), route through production Render backend over HTTPS
+      return `https://cliently-backend.onrender.com${relativeUpload}`;
+    }
+  }
+  return rawUrl;
+}
+

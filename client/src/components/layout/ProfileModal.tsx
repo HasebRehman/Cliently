@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { api } from '../../lib/apiClient.js';
 import { Modal } from '../ui/Modal.js';
@@ -15,6 +16,7 @@ interface ProfileModalProps {
 
 export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) => {
   const { user, updateUser } = useAuth();
+  const queryClient = useQueryClient();
   const { success, error: toastError } = useToast();
   const [firstName, setFirstName] = useState(user?.firstName || '');
   const [lastName, setLastName] = useState(user?.lastName || '');
@@ -66,6 +68,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
 
       if (res && res.avatarUrl) {
         updateUser({ avatarUrl: res.avatarUrl });
+        void queryClient.invalidateQueries({ queryKey: ['organization', 'members'] });
+        void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+        void queryClient.invalidateQueries({ queryKey: ['project'] });
         success('Profile photo updated successfully!');
       }
     } catch (err: any) {
@@ -85,6 +90,9 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
     try {
       await api.delete('/auth/avatar');
       updateUser({ avatarUrl: null });
+      void queryClient.invalidateQueries({ queryKey: ['organization', 'members'] });
+        void queryClient.invalidateQueries({ queryKey: ['tasks'] });
+        void queryClient.invalidateQueries({ queryKey: ['project'] });
       success('Profile photo removed successfully.');
     } catch (err: any) {
       const msg = getFriendlyErrorMessage(err) || 'Failed to remove profile photo.';

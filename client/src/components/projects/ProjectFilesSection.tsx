@@ -7,7 +7,7 @@ import { api } from '../../lib/apiClient.js';
 import { Button } from '../ui/Button.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { DocumentViewerModal } from './DocumentViewerModal.js';
-import { formatDate, getFriendlyErrorMessage, cn } from '../../lib/utils.js';
+import { formatDate, getFriendlyErrorMessage, cn, resolveDocumentUrl } from '../../lib/utils.js';
 import {
   FileText,
   UploadCloud,
@@ -293,7 +293,7 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({ projec
                       <span>View</span>
                     </button>
                     <a
-                      href={file.fileUrl}
+                      href={resolveDocumentUrl(file.fileUrl)}
                       download={file.fileName}
                       className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition"
                       title="Download file"

@@ -320,6 +320,7 @@ model ProjectFile {
   fileUrl        String
   fileType       String       // 'pdf' | 'word'
   fileSize       Int          // in bytes
+  fileData       String?      @db.Text
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -372,6 +373,7 @@ model Task {
   aiGenerated    Boolean      @default(false)
   createdById    String?
   assigneeId     String?
+  assigneeIds    String[]     @default([])
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 

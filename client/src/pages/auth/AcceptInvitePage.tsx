@@ -108,14 +108,14 @@ export const AcceptInvitePage: React.FC = () => {
         payload.lastName = data.lastName;
       }
 
-      await api.post('/invites/accept', payload, { skipOrgHeader: true });
+      const accepted = await api.post<{ organizationId: string }>('/invites/accept', payload, { skipOrgHeader: true });
 
       success('Invitation accepted successfully!');
       if (isAuthenticated) {
-        await refreshUserData();
-        navigate('/dashboard');
+        await refreshUserData(accepted.organizationId);
+        navigate('/dashboard', { replace: true });
       } else {
-        navigate(`/login?email=${encodeURIComponent(inviteData?.email || '')}`);
+        navigate(`/login?email=${encodeURIComponent(inviteData?.email || '')}&organizationId=${encodeURIComponent(accepted.organizationId)}`);
       }
     } catch (err) {
       setFormError(getFriendlyErrorMessage(err));

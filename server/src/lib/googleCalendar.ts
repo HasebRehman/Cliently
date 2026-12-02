@@ -186,7 +186,7 @@ export class GoogleCalendarService {
     endTime: Date;
     meetingUrl: string;
     attendees: Array<{ email: string; name?: string }>;
-  }): Promise<{ googleEventId?: string; htmlLink?: string } | null> {
+  }): Promise<{ googleEventId?: string; htmlLink?: string; hangoutLink?: string } | null> {
     try {
       const { userId, organizationId, title, description, startTime, endTime, meetingUrl, attendees } = options;
 
@@ -310,8 +310,17 @@ export class GoogleCalendarService {
         const res = await calendar.events.insert({
           calendarId: 'primary',
           sendUpdates: 'all', // Dispatches invites to all attendees automatically
+          conferenceDataVersion: 1, // Requests Google to auto-generate a real Google Meet room
           requestBody: {
             ...baseEventBody,
+            conferenceData: {
+              createRequest: {
+                requestId: `cliently-meet-${Date.now()}-${Math.random().toString(36).substring(7)}`,
+                conferenceSolutionKey: {
+                  type: 'hangoutsMeet',
+                },
+              },
+            },
             attendees: attendees.map((a) => ({
               email: a.email,
               displayName: a.name || a.email,
@@ -319,10 +328,11 @@ export class GoogleCalendarService {
           },
         });
 
-        console.log(`✅ [OAuth] Google Calendar event created: ${res.data.id} (HTML: ${res.data.htmlLink})`);
+        console.log(`✅ [OAuth] Google Calendar event created: ${res.data.id} (HTML: ${res.data.htmlLink}, Meet: ${res.data.hangoutLink})`);
         return {
           googleEventId: res.data.id || undefined,
           htmlLink: res.data.htmlLink || undefined,
+          hangoutLink: res.data.hangoutLink || undefined,
         };
       }
 

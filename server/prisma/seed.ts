@@ -1,5 +1,5 @@
 import { PrismaClient, Role, ProjectStatus, InvoiceStatus, SubscriptionPlan, SubscriptionStatus, PaymentMethod } from '@prisma/client';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '../src/utils/passwordPolicy.js';
 
 const prisma = new PrismaClient();
 
@@ -31,7 +31,7 @@ async function main() {
 
   console.log('🧹 Cleaned up existing database records.');
 
-  const passwordHash = await bcrypt.hash('Password123!', 10);
+  const passwordHash = await hashPassword('Password123!');
 
   // 1. Create Users
   const ownerUser = await prisma.user.create({

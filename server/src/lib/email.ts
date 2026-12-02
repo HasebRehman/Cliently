@@ -120,7 +120,7 @@ export async function sendEmail({
 
   // 2. Fallback to standard SMTP (local dev or environments with unblocked SMTP ports)
   try {
-    await transporter.sendMail({
+    const result = await transporter.sendMail({
       from: `"${env.APP_NAME}" <${env.EMAIL_FROM}>`,
       to,
       subject,
@@ -129,9 +129,13 @@ export async function sendEmail({
       attachments,
       icalEvent,
     });
+    if (!result.accepted?.length || result.rejected?.length) {
+      throw new Error('SMTP server did not accept the recipient.');
+    }
     console.log(`✉️ Successfully dispatched email to ${to} via SMTP`);
   } catch (error) {
-    console.warn(`⚠️ Failed to send email to ${to}:`, error instanceof Error ? error.message : error);
+    console.warn('SMTP delivery failed:', error instanceof Error ? error.message : error);
+    throw new Error('Email delivery failed. Check the configured email provider.');
   }
 }
 

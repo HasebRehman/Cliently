@@ -134,7 +134,9 @@ export class MeetingService {
       id: m.id,
       title: m.title,
       type: m.type,
-      provider: m.provider,
+      provider: m.provider || 'google_meet',
+      meetLink: m.meetLink || 'https://meet.google.com/new',
+      googleEventId: m.googleEventId,
       status: m.status,
       roomName: m.roomName,
       startTime: m.startTime,
@@ -319,6 +321,46 @@ export class MeetingService {
     const meetingTitle = input.title?.trim() || `${project.name} - Instant Meeting`;
     const now = new Date();
 
+    // Map attendees to prevent duplicate emails
+    const attendeeMap = new Map<string, {
+      userId?: string;
+      clientId?: string;
+      email: string;
+      role: 'host' | 'team' | 'client';
+    }>();
+
+    // Host
+    attendeeMap.set(currentUser.email.toLowerCase(), {
+      userId: currentUser.id,
+      email: currentUser.email,
+      role: 'host',
+    });
+
+    // Team members
+    for (const m of teamMemberships) {
+      const lowerEmail = m.user.email.toLowerCase();
+      if (!attendeeMap.has(lowerEmail)) {
+        attendeeMap.set(lowerEmail, {
+          userId: m.user.id,
+          email: m.user.email,
+          role: 'team',
+        });
+      }
+    }
+
+    // Project Client
+    if (project.client && project.client.email) {
+      const clientEmail = project.client.email.toLowerCase();
+      if (!attendeeMap.has(clientEmail)) {
+        attendeeMap.set(clientEmail, {
+          userId: project.client.userId || undefined,
+          clientId: project.client.id,
+          email: project.client.email,
+          role: 'client',
+        });
+      }
+    }
+
     // 4. Create Meeting & Attendees inside a transaction
     const meeting = await prisma.$transaction(async (tx) => {
       const createdMeeting = await tx.meeting.create({
@@ -327,53 +369,14 @@ export class MeetingService {
           projectId: project.id,
           title: meetingTitle,
           type: 'instant',
-          provider: 'jaas',
+          provider: 'google_meet',
+          meetLink: 'https://meet.google.com/new',
           roomName,
           status: 'live',
           startTime: now,
           createdById: ctx.userId,
         },
       });
-
-      // Map attendees to prevent duplicate emails
-      const attendeeMap = new Map<string, {
-        userId?: string;
-        clientId?: string;
-        email: string;
-        role: 'host' | 'team' | 'client';
-      }>();
-
-      // Host
-      attendeeMap.set(currentUser.email.toLowerCase(), {
-        userId: currentUser.id,
-        email: currentUser.email,
-        role: 'host',
-      });
-
-      // Team members
-      for (const m of teamMemberships) {
-        const lowerEmail = m.user.email.toLowerCase();
-        if (!attendeeMap.has(lowerEmail)) {
-          attendeeMap.set(lowerEmail, {
-            userId: m.user.id,
-            email: m.user.email,
-            role: 'team',
-          });
-        }
-      }
-
-      // Project Client
-      if (project.client && project.client.email) {
-        const clientEmail = project.client.email.toLowerCase();
-        if (!attendeeMap.has(clientEmail)) {
-          attendeeMap.set(clientEmail, {
-            userId: project.client.userId || undefined,
-            clientId: project.client.id,
-            email: project.client.email,
-            role: 'client',
-          });
-        }
-      }
 
       // Insert all attendees
       await tx.meetingAttendee.createMany({
@@ -491,7 +494,40 @@ export class MeetingService {
       message: formattedMessage,
     });
 
-    // Generate JaaS token for host
+    // Generate Google Meet event & link via Google Calendar
+    let googleMeetLink: string | undefined;
+    try {
+      const calRes = await googleCalendarService.createCalendarEvent({
+        userId: ctx.userId,
+        organizationId: ctx.organizationId,
+        meetingId: meeting.meeting.id,
+        title: meeting.meeting.title,
+        description: `Cliently Instant Meeting for ${project.name}\nHost: ${currentUser.firstName} ${currentUser.lastName}`,
+        startTime: now,
+        endTime: new Date(now.getTime() + 60 * 60 * 1000), // 1 hour
+        meetingUrl: `http://localhost:5173/meetings?join=${meeting.meeting.id}`,
+        attendees: Array.from(attendeeMap.values()).map((a) => ({ email: a.email })),
+      });
+      if (calRes?.hangoutLink) {
+        googleMeetLink = calRes.hangoutLink;
+        await prisma.meeting.update({
+          where: { id: meeting.meeting.id },
+          data: {
+            meetLink: googleMeetLink,
+            googleEventId: calRes.googleEventId,
+            provider: 'google_meet',
+          },
+        }).catch(() => {});
+      }
+    } catch (e) {
+      console.warn('Instant meeting Google Calendar sync error:', e);
+    }
+
+    if (!googleMeetLink) {
+      googleMeetLink = 'https://meet.google.com/new';
+    }
+
+    // Generate JaaS token for fallback
     const jaasData = generateJaasToken({
       roomName: meeting.meeting.roomName,
       user: {
@@ -511,8 +547,9 @@ export class MeetingService {
         projectId: meeting.meeting.projectId,
         title: meeting.meeting.title,
         type: meeting.meeting.type,
-        provider: meeting.meeting.provider,
+        provider: 'google_meet',
         roomName: meeting.meeting.roomName,
+        meetLink: googleMeetLink,
         status: meeting.meeting.status,
         startTime: meeting.meeting.startTime,
         createdById: meeting.meeting.createdById,
@@ -733,7 +770,8 @@ export class MeetingService {
           projectId: project.id,
           title: meetingTitle,
           type: 'scheduled',
-          provider: 'jaas',
+          provider: 'google_meet',
+          meetLink: 'https://meet.google.com/new',
           roomName,
           status: 'scheduled',
           startTime,
@@ -803,9 +841,13 @@ export class MeetingService {
       })
       .then(async (calRes) => {
         if (calRes?.googleEventId) {
+          const updateData: any = { googleEventId: calRes.googleEventId };
+          if (calRes.hangoutLink) {
+            updateData.meetLink = calRes.hangoutLink;
+          }
           await prisma.meeting.update({
             where: { id: meeting.id },
-            data: { googleEventId: calRes.googleEventId },
+            data: updateData,
           }).catch(() => {});
         }
       })
@@ -826,6 +868,8 @@ export class MeetingService {
       projectName: project.name,
       title: meeting.title,
       type: meeting.type,
+      provider: 'google_meet',
+      meetLink: meeting.meetLink || 'https://meet.google.com/new',
       status: meeting.status,
       roomName: meeting.roomName,
       startTime: meeting.startTime,
@@ -1001,7 +1045,8 @@ export class MeetingService {
       projectName: meeting.project.name,
       title: meeting.title,
       type: meeting.type,
-      provider: meeting.provider,
+      provider: meeting.provider || 'google_meet',
+      meetLink: meeting.meetLink || 'https://meet.google.com/new',
       status: currentStatus,
       roomName: meeting.roomName, // Returned only to authorized users
       appId: jaasData.appId,

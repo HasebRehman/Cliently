@@ -4,11 +4,13 @@ import cors from 'cors';
 import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
+import fs from 'fs';
 import { env } from './config/env.js';
 import { requestLogger } from './middlewares/requestLogger.js';
 import { errorHandler } from './middlewares/errorHandler.js';
 import apiRouter from './routes/index.js';
 import { handlePublicHealthCheck, handleDetailedHealthCheck } from './routes/health.routes.js';
+import { prisma } from './lib/prisma.js';
 
 export function createApp(): Express {
   const app = express();
@@ -91,8 +93,139 @@ export function createApp(): Express {
   app.get('/health', handlePublicHealthCheck);
   app.get('/health/detail', handleDetailedHealthCheck);
 
-  // Serve static uploads (chat attachments, avatars)
-  app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+  // Potential upload directories (handles both workspace root and server/ directory execution)
+  const uploadsDirs = [
+    path.join(process.cwd(), 'uploads'),
+    path.join(process.cwd(), 'server', 'uploads'),
+    path.resolve(__dirname, '..', 'uploads'),
+    path.resolve(__dirname, '..', '..', 'uploads'),
+    path.resolve(__dirname, '..', '..', 'server', 'uploads'),
+  ];
+
+  // Static serving from all candidate uploads folders
+  uploadsDirs.forEach((dir) => {
+    if (fs.existsSync(dir)) {
+      app.use(
+        '/uploads',
+        express.static(dir, {
+          setHeaders: (res, filePath) => {
+            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            if (filePath.endsWith('.pdf')) {
+              res.setHeader('Content-Type', 'application/pdf');
+              res.setHeader('Content-Disposition', 'inline');
+            }
+          },
+        })
+      );
+      app.use(
+        '/api/v1/uploads',
+        express.static(dir, {
+          setHeaders: (res, filePath) => {
+            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            if (filePath.endsWith('.pdf')) {
+              res.setHeader('Content-Type', 'application/pdf');
+              res.setHeader('Content-Disposition', 'inline');
+            }
+          },
+        })
+      );
+    }
+  });
+
+  // Intelligent project file serving with database fallback
+  app.get(
+    ['/uploads/projects/:filename', '/api/v1/uploads/projects/:filename'],
+    async (req, res, next) => {
+      try {
+        const rawParam = req.params.filename;
+        const filename = path.basename(rawParam);
+
+        // 1. Check disk across all potential directory candidates
+        for (const dir of uploadsDirs) {
+          const filePath = path.join(dir, 'projects', filename);
+          if (fs.existsSync(filePath)) {
+            const isPdf = filename.toLowerCase().endsWith('.pdf');
+            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            if (isPdf) {
+              res.setHeader('Content-Type', 'application/pdf');
+              res.setHeader('Content-Disposition', 'inline');
+            }
+            return res.sendFile(path.resolve(filePath));
+          }
+        }
+
+        // 2. Database lookup if missing from disk
+        const projectFile = await prisma.projectFile.findFirst({
+          where: {
+            OR: [
+              { fileUrl: { contains: filename } },
+              { fileName: filename },
+            ],
+          },
+        });
+
+        if (projectFile) {
+          const isPdf =
+            projectFile.fileType === 'pdf' ||
+            projectFile.fileName.toLowerCase().endsWith('.pdf');
+          const contentType = isPdf
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+          // A. If fileData base64 exists in DB, restore to disk and stream to client
+          if ((projectFile as any).fileData) {
+            const buffer = Buffer.from((projectFile as any).fileData, 'base64');
+            try {
+              const preferredDir = fs.existsSync(
+                path.join(process.cwd(), 'server', 'uploads')
+              )
+                ? path.join(process.cwd(), 'server', 'uploads', 'projects')
+                : path.join(process.cwd(), 'uploads', 'projects');
+              if (!fs.existsSync(preferredDir)) {
+                fs.mkdirSync(preferredDir, { recursive: true });
+              }
+              fs.writeFileSync(path.join(preferredDir, filename), buffer);
+            } catch (writeErr) {
+              console.warn('Could not cache file to disk from DB:', writeErr);
+            }
+
+            res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            res.setHeader('Content-Type', contentType);
+            res.setHeader(
+              'Content-Disposition',
+              `inline; filename="${encodeURIComponent(projectFile.fileName)}"`
+            );
+            return res.send(buffer);
+          }
+
+          // B. Check if another file with the same original fileName exists on disk
+          const sameNameFiles = await prisma.projectFile.findMany({
+            where: { fileName: projectFile.fileName },
+            orderBy: { createdAt: 'desc' },
+          });
+
+          for (const sameFile of sameNameFiles) {
+            const altFilename = path.basename(sameFile.fileUrl);
+            for (const dir of uploadsDirs) {
+              const altPath = path.join(dir, 'projects', altFilename);
+              if (fs.existsSync(altPath)) {
+                res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+                res.setHeader('Content-Type', contentType);
+                res.setHeader(
+                  'Content-Disposition',
+                  `inline; filename="${encodeURIComponent(projectFile.fileName)}"`
+                );
+                return res.sendFile(path.resolve(altPath));
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('Fallback file serving error:', err);
+      }
+      next();
+    }
+  );
 
   // Mount API Router under /api/v1
   app.use('/api/v1', apiRouter);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.js';
@@ -21,7 +21,11 @@ import {
   RotateCcw,
   ChevronDown,
   Check,
+  ArrowUp,
+  ArrowDown,
 } from 'lucide-react';
+import { DatePicker } from '../ui/DatePicker.js';
+import { StyledDropdown } from '../ui/StyledDropdown.js';
 import { cn } from '../../lib/utils.js';
 
 interface TeamMember {
@@ -69,6 +73,33 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
     (SuggestedAiTask & { isSelected: boolean })[]
   >([]);
   const [isApproving, setIsApproving] = useState(false);
+  const cardRefs = useRef(new Map<string, HTMLDivElement>());
+  const previousRects = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const next = new Map<string, number>();
+    cardRefs.current.forEach((card, id) => {
+      const top = card.getBoundingClientRect().top;
+      next.set(id, top);
+      const previous = previousRects.current.get(id);
+      if (previous !== undefined && previous !== top && card.animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+        card.animate([{ transform: `translateY(${previous - top}px)` }, { transform: 'translateY(0)' }], { duration: 180, easing: 'ease-out' });
+      }
+    });
+    previousRects.current = next;
+  }, [suggestedTasks]);
+  const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
+  const taskTitleRefs = useRef(new Map<string, HTMLInputElement>());
+  useEffect(() => {
+    if (!focusTaskId) return;
+    const input = taskTitleRefs.current.get(focusTaskId);
+    if (input) {
+      input.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      input.focus({ preventScroll: true });
+      input.select();
+      setFocusTaskId(null);
+    }
+  }, [focusTaskId, suggestedTasks]);
+
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -146,7 +177,7 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
     };
   }, [isOpen]);
 
-  if (!isOpen) return null;
+
 
   const handleToggleFileId = (fileId: string) => {
     setSelectedFileIds((prev) =>
@@ -208,6 +239,7 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
       setSuggestedTasks(
         tasks.map((t) => ({
           ...t,
+          id: t.id || crypto.randomUUID(),
           isSelected: true,
         }))
       );
@@ -250,7 +282,7 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
     const today = new Date();
     today.setDate(today.getDate() + 7);
     const newTask: SuggestedAiTask & { isSelected: boolean } = {
-      id: `custom-task-${Date.now()}`,
+      id: `custom-task-${crypto.randomUUID()}`,
       title: 'New Custom Task',
       description: 'Add specific deliverables or instructions here...',
       priority: 'MEDIUM',
@@ -261,8 +293,22 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
       projectName: selectedProject?.name || 'Project',
       isSelected: true,
     };
-    setSuggestedTasks((prev) => [...prev, newTask]);
+    setSuggestedTasks((prev) => [newTask, ...prev]);
+    setFocusTaskId(newTask.id);
   };
+
+  const moveTask = (sourceId: string, targetId: string) => {
+    setSuggestedTasks((tasks) => {
+      const from = tasks.findIndex((task) => task.id === sourceId);
+      const to = tasks.findIndex((task) => task.id === targetId);
+      if (from < 0 || to < 0 || from === to) return tasks;
+      const reordered = [...tasks];
+      const [moved] = reordered.splice(from, 1);
+      reordered.splice(to, 0, moved);
+      return reordered;
+    });
+  };
+
 
   const handleApproveTasks = async () => {
     const selectedTasks = suggestedTasks.filter((t) => t.isSelected);
@@ -281,7 +327,8 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
           priority: t.priority || 'MEDIUM',
           dueDate: t.dueDate ? new Date(t.dueDate).toISOString() : null,
           estimatedHours: t.estimatedHours || null,
-          assigneeId: t.assigneeId || null,
+          assigneeId: (t.assigneeIds ?? (t.assigneeId ? [t.assigneeId] : []))[0] || null,
+          assigneeIds: t.assigneeIds ?? (t.assigneeId ? [t.assigneeId] : []),
         })),
       });
 
@@ -298,6 +345,8 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
   const existingProjectFiles = selectedProject?.files || [];
   const selectedCount = suggestedTasks.filter((t) => t.isSelected).length;
   const currentProject = selectedProject || projects.find((p) => p.id === selectedProjectId);
+
+  if (!isOpen) return null;
 
   const modalContent = (
     <div
@@ -636,7 +685,8 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
             <div className="space-y-3">
               {suggestedTasks.map((task, index) => (
                 <div
-                  key={task.id || index}
+                  key={task.id}
+                  ref={(card) => { if (card) cardRefs.current.set(task.id, card); else cardRefs.current.delete(task.id); }}
                   className={cn(
                     'p-4 rounded-2xl border transition-all duration-150 flex flex-col gap-3',
                     task.isSelected
@@ -647,6 +697,18 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
                   {/* Task Top Row */}
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <div className="flex flex-col gap-1 shrink-0">
+                        {index > 0 && (
+                          <button type="button" disabled={isApproving} aria-label={`Move task ${index + 1} up`} title="Move up" onClick={() => moveTask(task.id, suggestedTasks[index - 1].id)} className="p-1 rounded-md text-slate-500 hover:text-[#535C91] hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#535C91] disabled:opacity-50">
+                            <ArrowUp className="w-4 h-4" />
+                          </button>
+                        )}
+                        {index < suggestedTasks.length - 1 && (
+                          <button type="button" disabled={isApproving} aria-label={`Move task ${index + 1} down`} title="Move down" onClick={() => moveTask(task.id, suggestedTasks[index + 1].id)} className="p-1 rounded-md text-slate-500 hover:text-[#535C91] hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-[#535C91] disabled:opacity-50">
+                            <ArrowDown className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
                       <input
                         type="checkbox"
                         checked={task.isSelected}
@@ -656,6 +718,8 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
                       <div className="flex-1 min-w-0">
                         <input
                           type="text"
+                          ref={(input) => { if (input) taskTitleRefs.current.set(task.id, input); else taskTitleRefs.current.delete(task.id); }}
+                          aria-label={`Task ${index + 1} title`}
                           value={task.title}
                           onChange={(e) => handleUpdateSuggestedTask(index, 'title', e.target.value)}
                           placeholder="Task title..."
@@ -695,27 +759,13 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
                     {/* Priority */}
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Priority</label>
-                      <select
-                        value={task.priority}
-                        onChange={(e) => handleUpdateSuggestedTask(index, 'priority', e.target.value as TaskPriority)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#535C91] cursor-pointer"
-                      >
-                        <option value="LOW">Low</option>
-                        <option value="MEDIUM">Medium</option>
-                        <option value="HIGH">High</option>
-                        <option value="URGENT">Urgent ⚡</option>
-                      </select>
+                      <StyledDropdown label={`Task ${index + 1} priority`} value={task.priority || 'MEDIUM'} onChange={(value) => handleUpdateSuggestedTask(index, 'priority', value as TaskPriority)} disabled={isApproving} options={[{ value: 'LOW', label: 'Low' }, { value: 'MEDIUM', label: 'Medium' }, { value: 'HIGH', label: 'High' }, { value: 'URGENT', label: 'Urgent' }]} />
                     </div>
 
                     {/* Due Date */}
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Due Date</label>
-                      <input
-                        type="date"
-                        value={task.dueDate || ''}
-                        onChange={(e) => handleUpdateSuggestedTask(index, 'dueDate', e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#535C91] cursor-pointer"
-                      />
+                      <DatePicker value={task.dueDate || ''} onChange={(value) => handleUpdateSuggestedTask(index, 'dueDate', value)} disabled={isApproving} />
                     </div>
 
                     {/* Est. Hours */}
@@ -735,18 +785,7 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
                     {/* Assignee */}
                     <div>
                       <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">Assignee</label>
-                      <select
-                        value={task.assigneeId || ''}
-                        onChange={(e) => handleUpdateSuggestedTask(index, 'assigneeId', e.target.value || null)}
-                        className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#535C91] cursor-pointer"
-                      >
-                        <option value="">Unassigned</option>
-                        {members.map((m) => (
-                          <option key={m.userId || m.id} value={m.userId || m.id}>
-                            {m.user?.firstName} {m.user?.lastName}
-                          </option>
-                        ))}
-                      </select>
+                      <StyledDropdown label={`Task ${index + 1} assignee`} values={task.assigneeIds ?? (task.assigneeId ? [task.assigneeId] : [])} onValuesChange={(values) => handleUpdateSuggestedTask(index, 'assigneeIds', values)} disabled={isApproving} options={[{ value: '', label: 'Unassigned' }, ...members.map((member) => ({ value: member.userId || member.id, label: `${member.user.firstName} ${member.user.lastName}` }))]} />
                     </div>
                   </div>
                 </div>

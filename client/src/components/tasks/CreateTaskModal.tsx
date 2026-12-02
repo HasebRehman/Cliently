@@ -11,6 +11,9 @@ import { DatePicker } from '../ui/DatePicker.js';
 interface TeamMember {
   id: string;
   userId: string;
+  role?: string;
+  projectId?: string | null;
+  projectIds?: string[];
   user: {
     id: string;
     firstName: string;
@@ -63,7 +66,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [status, setStatus] = useState<TaskStatus>('TODO');
   const [dueDate, setDueDate] = useState('');
   const [estimatedHours, setEstimatedHours] = useState('');
-  const [assigneeId, setAssigneeId] = useState('');
+  const [assigneeIds, setAssigneeIds] = useState<string[]>([]);
 
   // Dropdown open states
   const [openDropdown, setOpenDropdown] = useState<'project' | 'priority' | 'status' | 'assignee' | null>(null);
@@ -130,6 +133,47 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     };
   }, [isOpen]);
 
+  // Filter members assigned to the currently selected project + Organization Owner
+  // MUST be called before early returns to satisfy React Rules of Hooks
+  const assignableMembers = React.useMemo(() => {
+    const targetProjectId = projectId;
+    const seenUserIds = new Set<string>();
+
+    return members.filter((m) => {
+      // 1. Exclude clients
+      if (m.role === 'CLIENT') return false;
+
+      const uid = m.userId || m.user?.id || m.id;
+      if (seenUserIds.has(uid)) return false;
+
+      // 2. The Owner of the organization is always assignable
+      const isOwner = m.role === 'OWNER';
+
+      // 3. Team Member assigned to this specific project
+      const pids: string[] = Array.isArray(m.projectIds) ? m.projectIds : [];
+      const isAssignedToProject = Boolean(
+        targetProjectId &&
+        (m.projectId === targetProjectId || pids.includes(targetProjectId))
+      );
+
+      // 4. Always preserve currently selected assignees if any exists
+      const isCurrentAssignee = assigneeIds.includes(uid) || assigneeIds.includes(m.id);
+
+      if (isOwner || isAssignedToProject || isCurrentAssignee) {
+        seenUserIds.add(uid);
+        return true;
+      }
+
+      return false;
+    });
+  }, [members, projectId, assigneeIds]);
+
+  const handleToggleAssignee = (uid: string) => {
+    setAssigneeIds((prev) =>
+      prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]
+    );
+  };
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -153,7 +197,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         status,
         dueDate: dueDate ? new Date(dueDate).toISOString() : undefined,
         estimatedHours: estimatedHours ? parseFloat(estimatedHours) : undefined,
-        assigneeId: assigneeId || undefined,
+        assigneeId: assigneeIds[0] || undefined,
+        assigneeIds: assigneeIds,
       });
 
       toastSuccess('Task created successfully!');
@@ -164,7 +209,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
       setDescription('');
       setDueDate('');
       setEstimatedHours('');
-      setAssigneeId('');
+      setAssigneeIds([]);
       setOpenDropdown(null);
     } catch (err: any) {
       toastError(err?.message || 'Failed to create task');
@@ -174,7 +219,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   };
 
   const selectedProject = projects.find((p) => p.id === projectId);
-  const selectedMember = members.find((m) => (m.userId || m.id) === assigneeId);
+  const selectedMembersList = members.filter((m) => {
+    const uid = m.userId || m.user?.id || m.id;
+    return assigneeIds.includes(uid) || assigneeIds.includes(m.id);
+  });
+
+
 
   const modalContent = (
     <div
@@ -480,11 +530,18 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                 </div>
               </div>
 
-              {/* Assignee */}
+              {/* Assignee Multi-Select */}
               <div ref={assigneeRef} className="space-y-1.5">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider font-heading">
-                  Assign To Team Member
-                </label>
+                <div className="flex items-center justify-between">
+                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider font-heading">
+                    Assign To Team Members
+                  </label>
+                  {assigneeIds.length > 0 && (
+                    <span className="text-[11px] font-bold text-[#535C91] bg-[#535C91]/10 px-2 py-0.5 rounded-full">
+                      {assigneeIds.length} {assigneeIds.length === 1 ? 'member' : 'members'} selected
+                    </span>
+                  )}
+                </div>
                 <div className="relative">
                   <button
                     type="button"
@@ -498,14 +555,48 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     )}
                   >
                     <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                      <div className="w-6 h-6 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 text-slate-500">
-                        <User className="w-3.5 h-3.5" />
-                      </div>
-                      <span className={cn("truncate text-xs sm:text-sm", selectedMember ? "text-slate-900 font-semibold" : "text-slate-500 font-medium")}>
-                        {selectedMember
-                          ? `${selectedMember.user?.firstName} ${selectedMember.user?.lastName}`
-                          : "Unassigned"}
-                      </span>
+                      {selectedMembersList.length === 0 ? (
+                        <>
+                          <div className="w-6 h-6 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 text-slate-500">
+                            <User className="w-3.5 h-3.5" />
+                          </div>
+                          <span className="truncate text-xs sm:text-sm text-slate-500 font-medium">
+                            Unassigned (Click to assign members)
+                          </span>
+                        </>
+                      ) : (
+                        <div className="flex items-center gap-2 min-w-0">
+                          {/* Overlapping avatar stack */}
+                          <div className="flex items-center -space-x-1.5 shrink-0 overflow-hidden">
+                            {selectedMembersList.slice(0, 3).map((m) => {
+                              const initials =
+                                (m.user?.firstName?.[0] || '') + (m.user?.lastName?.[0] || '') || 'U';
+                              return (
+                                <div
+                                  key={m.userId || m.id}
+                                  className="relative overflow-hidden w-6 h-6 rounded-full bg-[#1B1A55] text-white border-2 border-white flex items-center justify-center text-[10px] font-bold shadow-xs uppercase shrink-0"
+                                  title={`${m.user?.firstName} ${m.user?.lastName}`}
+                                >
+                                  {initials}
+                                  {m.user?.avatarUrl && (
+                                    <img key={m.user.avatarUrl} src={m.user.avatarUrl} alt={`${m.user.firstName} ${m.user.lastName}`} className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                                  )}
+                                </div>
+                              );
+                            })}
+                            {selectedMembersList.length > 3 && (
+                              <div className="w-6 h-6 rounded-full bg-slate-200 text-slate-700 border-2 border-white flex items-center justify-center text-[9px] font-extrabold shadow-xs shrink-0">
+                                +{selectedMembersList.length - 3}
+                              </div>
+                            )}
+                          </div>
+                          <span className="truncate text-xs sm:text-sm text-slate-900 font-semibold">
+                            {selectedMembersList.length === 1
+                              ? `${selectedMembersList[0].user?.firstName} ${selectedMembersList[0].user?.lastName}`
+                              : `${selectedMembersList.length} Team Members Assigned`}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <ChevronDown
                       className={cn(
@@ -516,60 +607,111 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                   </button>
 
                   {openDropdown === 'assignee' && (
-                    <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 max-h-56 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAssigneeId('');
-                          setOpenDropdown(null);
-                        }}
-                        className={cn(
-                          "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer my-0.5",
-                          !assigneeId
-                            ? "bg-blue-50 text-blue-700 font-semibold"
-                            : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                        )}
-                      >
-                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                          <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                          <span>Unassigned</span>
+                    <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-2 max-h-64 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
+                      {/* Dropdown Toolbar */}
+                      <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 mb-1.5 text-xs">
+                        <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                          Select Assignees
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {assignableMembers.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const allIds = assignableMembers.map((m) => m.userId || m.id);
+                                const areAllSelected = allIds.every((id) => assigneeIds.includes(id));
+                                setAssigneeIds(areAllSelected ? [] : allIds);
+                              }}
+                              className="text-[11px] font-bold text-[#535C91] hover:text-[#070F2B] transition cursor-pointer"
+                            >
+                              {assignableMembers.every((m) => assigneeIds.includes(m.userId || m.id))
+                                ? 'Deselect All'
+                                : 'Select All'}
+                            </button>
+                          )}
+                          {assigneeIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setAssigneeIds([])}
+                              className="text-[11px] font-bold text-rose-600 hover:text-rose-700 transition cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
                         </div>
-                        {!assigneeId && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                      </button>
+                      </div>
 
-                      {members.length > 0 && <div className="h-px bg-slate-100 my-1" />}
+                      {assignableMembers.length === 0 ? (
+                        <div className="p-3 text-center text-xs text-slate-400">
+                          No team members available for this project.
+                        </div>
+                      ) : (
+                        assignableMembers.map((m) => {
+                          const val = m.userId || m.id;
+                          const isSelected = assigneeIds.includes(val);
+                          const initials =
+                            (m.user?.firstName?.[0] || '') + (m.user?.lastName?.[0] || '') || 'U';
 
-                      {members.map((m) => {
-                        const val = m.userId || m.id;
-                        const isSelected = assigneeId === val;
-                        return (
-                          <button
-                            key={val}
-                            type="button"
-                            onClick={() => {
-                              setAssigneeId(val);
-                              setOpenDropdown(null);
-                            }}
-                            className={cn(
-                              "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer my-0.5",
-                              isSelected
-                                ? "bg-blue-50 text-blue-700 font-semibold"
-                                : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                            )}
-                          >
-                            <div className="flex items-center gap-2 min-w-0 pr-2">
-                              <div className="w-5 h-5 rounded-full bg-[#535C91]/10 text-[#535C91] text-[10px] font-bold flex items-center justify-center shrink-0 uppercase">
-                                {(m.user?.firstName?.[0] || '') + (m.user?.lastName?.[0] || '') || 'U'}
-                              </div>
-                              <div className="min-w-0 truncate">
-                                <span className="font-semibold text-slate-900">{m.user?.firstName} {m.user?.lastName}</span>
-                                <span className="text-[11px] text-slate-400 ml-1.5 truncate">({m.user?.email})</span>
+                          return (
+                            <div
+                              key={val}
+                              onClick={() => handleToggleAssignee(val)}
+                              className={cn(
+                                "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer my-0.5 select-none",
+                                isSelected
+                                  ? "bg-blue-50/80 text-blue-900 font-semibold"
+                                  : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                              )}
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                                {/* Styled Checkbox */}
+                                <div
+                                  className={cn(
+                                    "w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors",
+                                    isSelected
+                                      ? "bg-[#1B1A55] border-[#1B1A55] text-white"
+                                      : "border-slate-300 bg-white"
+                                  )}
+                                >
+                                  {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                                </div>
+
+                                {/* Avatar */}
+                                <div className="relative overflow-hidden w-6 h-6 rounded-full bg-[#535C91]/15 text-[#535C91] text-[10px] font-bold flex items-center justify-center shrink-0 uppercase border border-[#535C91]/20">
+                                  {initials}
+                                  {m.user?.avatarUrl && (
+                                    <img key={m.user.avatarUrl} src={m.user.avatarUrl} alt={`${m.user.firstName} ${m.user.lastName}`} className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                                  )}
+                                </div>
+
+                                <div className="min-w-0 truncate flex items-center gap-1.5">
+                                  <span className="font-semibold text-slate-900 truncate">
+                                    {m.user?.firstName} {m.user?.lastName}
+                                  </span>
+                                  {m.role === 'OWNER' && (
+                                    <span className="px-1.5 py-0.2 text-[9px] font-extrabold uppercase tracking-wider rounded bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                                      Owner
+                                    </span>
+                                  )}
+                                  <span className="text-[11px] text-slate-400 truncate">
+                                    ({m.user?.email})
+                                  </span>
+                                </div>
                               </div>
                             </div>
-                            {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                          </button>
-                        );
-                      })}
+                          );
+                        })
+                      )}
+
+                      <div className="pt-2 mt-1 border-t border-slate-100 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => setOpenDropdown(null)}
+                          className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+                        >
+                          Done
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

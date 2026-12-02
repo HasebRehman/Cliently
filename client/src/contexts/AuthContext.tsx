@@ -12,12 +12,18 @@ interface AuthContextValue {
   currentRole: Role | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, preferredOrgId?: string) => Promise<void>;
   logout: () => Promise<void>;
   logoutAll: () => Promise<void>;
   switchOrganization: (orgId: string) => void;
-  refreshUserData: () => Promise<void>;
+  refreshUserData: (preferredOrgId?: string) => Promise<void>;
   updateUser: (updatedData: Partial<User>) => void;
+}
+
+function savedOrganization(userId: string, organizations: OrgMembership[]): string | null {
+  let saved: string | null = null;
+  try { saved = sessionStorage.getItem(`cliently:active-org:${userId}`); } catch { /* Storage may be disabled. */ }
+  return organizations.find((org) => org.id === saved)?.id || organizations[0]?.id || null;
 }
 
 function parseJwtUserId(token: string): string | null {
@@ -44,6 +50,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const currentRole = activeOrg ? activeOrg.role : null;
   const isAuthenticated = Boolean(user && tokenStore.hasAccessToken());
 
+  useEffect(() => {
+    if (!user?.id || !activeOrgId || !organizations.some((org) => org.id === activeOrgId)) return;
+    try { sessionStorage.setItem(`cliently:active-org:${user.id}`, activeOrgId); } catch { /* Keep in-memory selection when storage is unavailable. */ }
+  }, [user?.id, activeOrgId, organizations]);
+
   const switchOrganization = useCallback((orgId: string) => {
     // CRITICAL TENANT SECURITY REQUIREMENT: Clear query cache on tenant switch
     clearQueryCache();
@@ -64,12 +75,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveOrgIdState(null);
   }, []);
 
-  const refreshUserData = useCallback(async () => {
+  const refreshUserData = useCallback(async (preferredOrgId?: string) => {
     try {
       const meRes = await api.get<{ user: User; organizations: OrgMembership[] }>('/auth/me');
       if (meRes && meRes.user) {
         setUser(meRes.user);
         const orgs = meRes.organizations || [];
+        if (preferredOrgId) {
+          if (!orgs.some((org) => org.id === preferredOrgId)) {
+            throw new Error('The invited workspace is not available. Please try again.');
+          }
+          setOrganizations(orgs);
+          switchOrganization(preferredOrgId);
+          return;
+        }
         setOrganizations(orgs);
         if (orgs.length > 0) {
           setActiveOrgIdState((prev) => {
@@ -83,10 +102,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           });
         }
       }
-    } catch {
+    } catch (error) {
+      if (preferredOrgId) throw error;
       // Silently ignore if not authorized
     }
-  }, []);
+  }, [switchOrganization]);
 
   // Silent session restoration on app load via httpOnly cookie
   useEffect(() => {
@@ -104,20 +124,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setUser(meRes.user);
               const orgs = meRes.organizations || [];
               setOrganizations(orgs);
-              if (orgs.length > 0) {
-                setActiveOrganizationId(orgs[0].id);
-                setActiveOrgIdState(orgs[0].id);
-              }
+              const restoredOrgId = savedOrganization(meRes.user.id, orgs);
+              setActiveOrganizationId(restoredOrgId);
+              setActiveOrgIdState(restoredOrgId);
             }
           } catch {
             // Fallback to /organizations if /auth/me fails
             const orgs = await api.get<OrgMembership[]>('/organizations');
             if (isMounted) {
               setOrganizations(orgs);
-              if (orgs.length > 0) {
-                setActiveOrganizationId(orgs[0].id);
-                setActiveOrgIdState(orgs[0].id);
-              }
+              const restoredOrgId = savedOrganization(parseJwtUserId(token) || 'current-user', orgs);
+              setActiveOrganizationId(restoredOrgId);
+              setActiveOrgIdState(restoredOrgId);
               const parsedUserId = parseJwtUserId(token) || 'current-user';
               setUser({
                 id: parsedUserId,
@@ -182,7 +200,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [isAuthenticated, user?.id, handleUnauthenticated]);
 
-  const login = async (email: string, password: string) => {
+  const login = async (email: string, password: string, preferredOrgId?: string) => {
     clearQueryCache();
     const result = await api.post<{
       accessToken: string;
@@ -195,7 +213,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setOrganizations(result.organizations || []);
 
     if (result.organizations && result.organizations.length > 0) {
-      const firstOrgId = result.organizations[0].id;
+      const firstOrgId = result.organizations.find((org) => org.id === preferredOrgId)?.id || savedOrganization(result.user.id, result.organizations);
       setActiveOrganizationId(firstOrgId);
       setActiveOrgIdState(firstOrgId);
     }

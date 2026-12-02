@@ -12,7 +12,7 @@ const passwordSchema = z.string().superRefine((val, ctx) => {
 });
 
 export const registerSchema = z.object({
-  email: z.string().email('Invalid email address').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
   password: passwordSchema,
   firstName: z.string().min(1, 'First name is required').trim(),
   lastName: z.string().min(1, 'Last name is required').trim(),
@@ -20,7 +20,7 @@ export const registerSchema = z.object({
 });
 
 export const loginSchema = z.object({
-  email: z.string().email('Invalid email address').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
   password: z.string().min(1, 'Password is required'),
 });
 
@@ -29,7 +29,7 @@ export const verifyEmailSchema = z.object({
 });
 
 export const forgotPasswordSchema = z.object({
-  email: z.string().email('Invalid email address').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().email('Invalid email address'),
 });
 
 export const resetPasswordSchema = z.object({

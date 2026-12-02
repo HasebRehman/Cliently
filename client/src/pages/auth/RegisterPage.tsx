@@ -72,7 +72,7 @@ export const RegisterPage: React.FC = () => {
           </div>
           <h2 className="text-2xl font-black tracking-tight text-slate-900">Account Created!</h2>
           <p className="mt-2 text-xs text-slate-600 font-medium leading-relaxed">
-            We have sent a verification link to your email address. Please check your inbox and verify your account to get started.
+            Your account is ready. Sign in to get started.
           </p>
           <div className="mt-6">
             <Link to="/login">

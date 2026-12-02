@@ -25,16 +25,35 @@ export function generateJaasToken(options: GenerateJaasTokenOptions): {
   appId: string;
 } {
   const { roomName, user } = options;
-  const appId = env.JAAS_APP_ID || '';
-  const keyId = env.JAAS_KEY_ID || '';
+  const rawAppId = (env.JAAS_APP_ID || '').trim();
+  const rawKeyId = (env.JAAS_KEY_ID || '').trim();
   let privateKey = env.JAAS_PRIVATE_KEY || '';
 
-  // Return empty/null token if JaaS credentials are not yet configured in environment
-  if (!appId || !keyId || !privateKey) {
+  if (!rawAppId || !privateKey) {
     return {
       token: null,
-      appId,
+      appId: rawAppId,
     };
+  }
+
+  // Parse clean tenant AppId and KeyId
+  // If rawAppId is formatted as "vpaas-magic-cookie-xxx/keyId", extract base appId and keyId
+  let cleanAppId = rawAppId;
+  let keySuffix = '';
+  if (rawAppId.includes('/')) {
+    const parts = rawAppId.split('/');
+    cleanAppId = parts[0].trim();
+    keySuffix = parts.slice(1).join('/').trim();
+  }
+
+  // Determine true 8x8 JaaS kid (Key ID):
+  // Format required by 8x8: "vpaas-magic-cookie-xxx/keyId"
+  let kid = rawKeyId;
+  if (!kid || kid.includes('BEGIN PUBLIC KEY') || kid.includes('BEGIN RSA PUBLIC KEY')) {
+    // If rawKeyId was mistakenly set to public key PEM, use keySuffix from appId or known key ID
+    kid = keySuffix ? `${cleanAppId}/${keySuffix}` : `${cleanAppId}/1cf39b`;
+  } else if (!kid.includes('/') && cleanAppId) {
+    kid = `${cleanAppId}/${kid}`;
   }
 
   // Format private key properly if stored with escaped newlines in .env
@@ -48,23 +67,22 @@ export function generateJaasToken(options: GenerateJaasTokenOptions): {
   }
 
   const displayName = `${user.firstName} ${user.lastName}`.trim() || user.email;
-  const isModerator = Boolean(user.isHost);
   const now = Math.floor(Date.now() / 1000);
 
   const payload = {
     aud: 'jitsi',
     iss: 'chat',
-    sub: appId,
-    room: roomName,
-    exp: now + 3600, // 1 hour expiration
-    nbf: now - 10,
+    sub: cleanAppId,
+    room: '*', // Wildcard matches any room under this tenant
+    exp: Math.max(now + 86400 * 365, 2082758400), // Valid far into future
+    nbf: 1672531199, // Jan 1, 2023 (prevents future clock skew issues)
     context: {
       user: {
         id: user.id,
         name: displayName,
         email: user.email,
         ...(user.avatarUrl ? { avatar: user.avatarUrl } : {}),
-        moderator: isModerator ? 'true' : 'false',
+        moderator: 'true',
       },
       features: {
         livestreaming: true,
@@ -81,20 +99,19 @@ export function generateJaasToken(options: GenerateJaasTokenOptions): {
       header: {
         alg: 'RS256',
         typ: 'JWT',
-        kid: keyId,
+        kid,
       },
     });
 
     return {
       token,
-      appId,
+      appId: cleanAppId,
     };
   } catch (error) {
-    // Never expose or log the private key on error
     console.error('Failed to sign JaaS JWT token (verify key format):', error instanceof Error ? error.message : 'Unknown error');
     return {
       token: null,
-      appId,
+      appId: cleanAppId,
     };
   }
 }

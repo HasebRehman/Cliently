@@ -12,6 +12,7 @@ export const createTaskSchema = z.object({
   dueDate: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).optional().nullable(),
   estimatedHours: z.number().min(0).max(1000).optional().nullable(),
   assigneeId: z.string().uuid('Invalid assignee user ID').optional().nullable(),
+  assigneeIds: z.array(z.string().uuid()).optional().nullable(),
 });
 
 export const updateTaskSchema = z.object({
@@ -22,6 +23,7 @@ export const updateTaskSchema = z.object({
   dueDate: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}/)).optional().nullable(),
   estimatedHours: z.number().min(0).max(1000).optional().nullable(),
   assigneeId: z.string().uuid().optional().nullable(),
+  assigneeIds: z.array(z.string().uuid()).optional().nullable(),
   order: z.number().int().optional(),
 });
 
@@ -52,6 +54,7 @@ export const singleAiTaskItemSchema = z.object({
   dueDate: z.string().optional().nullable(),
   estimatedHours: z.number().min(0).optional().nullable(),
   assigneeId: z.string().uuid().optional().nullable(),
+  assigneeIds: z.array(z.string().uuid()).optional(),
 });
 
 export const approveAiTasksSchema = z.object({

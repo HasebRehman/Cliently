@@ -12,7 +12,7 @@ interface ProjectOption {
 interface StartInstantMeetingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onMeetingStarted: (meetingId: string) => void;
+  onMeetingStarted: (meetingId: string, meetLink?: string) => void;
 }
 
 export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> = ({
@@ -74,14 +74,17 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
       }
 
       const res = await api.post<{
-        meeting: { id: string; title: string; roomName: string };
+        meeting: { id: string; title: string; roomName: string; meetLink?: string };
       }>('/meetings/instant', payload);
 
-      toastSuccess('Instant meeting created!');
+      const targetMeetUrl = res?.meeting?.meetLink || 'https://meet.google.com/new';
+      toastSuccess('Instant meeting created! Launching Google Meet...');
       onClose();
 
+      window.open(targetMeetUrl, '_blank', 'noopener,noreferrer');
+
       if (res?.meeting?.id) {
-        onMeetingStarted(res.meeting.id);
+        onMeetingStarted(res.meeting.id, targetMeetUrl);
       }
     } catch (err: any) {
       toastError(err.message || 'Failed to create instant meeting.');

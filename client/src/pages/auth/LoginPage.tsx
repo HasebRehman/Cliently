@@ -45,7 +45,7 @@ export const LoginPage: React.FC = () => {
     try {
       setFormError(null);
       setIsSubmitting(true);
-      await login(data.email, data.password);
+      await login(data.email, data.password, searchParams.get('organizationId') || undefined);
       success('Logged in successfully');
       navigate(safeRedirectUrl, { replace: true });
     } catch (err: any) {

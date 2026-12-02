@@ -9,7 +9,12 @@ export default defineConfig({
     host: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        // Docker publishes the API on IPv4 only; localhost can resolve to ::1 on Windows.
+        target: 'http://127.0.0.1:5000',
+        changeOrigin: true,
+      },
+      '/uploads': {
+        target: 'http://127.0.0.1:5000',
         changeOrigin: true,
       },
     },

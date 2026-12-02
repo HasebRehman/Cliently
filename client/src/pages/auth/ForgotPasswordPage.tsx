@@ -10,7 +10,7 @@ import { getFriendlyErrorMessage } from '../../lib/utils.js';
 import { Mail, ArrowLeft, CheckCircle2, AlertCircle } from 'lucide-react';
 
 const forgotPasswordSchema = z.object({
-  email: z.string().min(1, 'Email is required').email('Invalid email address').toLowerCase().trim(),
+  email: z.string().trim().toLowerCase().min(1, 'Email is required').email('Invalid email address'),
 });
 
 type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
@@ -63,6 +63,9 @@ export const ForgotPasswordPage: React.FC = () => {
               <h3 className="text-lg font-bold text-slate-900">Check your email</h3>
               <p className="text-xs text-slate-600 font-medium leading-relaxed">
                 If an account exists with that email, a password reset link has been dispatched.
+              </p>
+              <p className="text-xs text-slate-600">
+                Check your spam or junk folder. Use the email address registered with your account.
               </p>
               <div className="pt-2">
                 <Link to="/login">

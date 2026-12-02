@@ -1,0 +1,34 @@
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { ProjectTeamSection } from '../components/projects/ProjectTeamSection.js';
+import { Project } from '../types/project.js';
+const mocks = vi.hoisted(() => ({ role: 'OWNER', get: vi.fn(), patch: vi.fn(), success: vi.fn() }));
+vi.mock('../lib/apiClient.js', () => ({ api: { get: mocks.get, patch: mocks.patch } }));
+vi.mock('../contexts/AuthContext.js', () => ({ useAuth: () => ({ currentRole: mocks.role, activeOrgId: 'org', user: { id: 'owner', firstName: 'Owner' } }) }));
+vi.mock('../contexts/ToastContext.js', () => ({ useToast: () => ({ success: mocks.success }) }));
+const project = { id: 'new-project', name: 'Website', teamMembers: [] } as unknown as Project;
+function show() {
+ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+ render(<QueryClientProvider client={client}><ProjectTeamSection project={project} /></QueryClientProvider>);
+}
+describe('Project team assignment', () => {
+ it('lets the owner assign a member while retaining other project assignments', async () => {
+  mocks.role = 'OWNER';
+  mocks.get.mockResolvedValue([{ id: 'membership', role: 'MEMBER', projectId: 'old-project', projectIds: ['another-project'], user: { id: 'member', firstName: 'Hassan', lastName: 'Rehman', email: 'member@example.com' } }]);
+  mocks.patch.mockResolvedValue({});
+  show();
+  fireEvent.click(screen.getByRole('button', { name: 'Add Team Member' }));
+  await screen.findByRole('button', { name: 'Team member' });
+  fireEvent.click(screen.getByRole('button', { name: 'Team member' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Hassan Rehman/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Assign to Project' }));
+  await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/members/membership', { projectIds: ['another-project', 'old-project', 'new-project'] }));
+  await waitFor(() => expect(mocks.success).toHaveBeenCalled());
+ });
+ it('does not offer team assignment to a member', () => {
+  mocks.role = 'MEMBER';
+  show();
+  expect(screen.queryByRole('button', { name: 'Add Team Member' })).not.toBeInTheDocument();
+ });
+});

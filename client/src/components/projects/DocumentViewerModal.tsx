@@ -1,8 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { renderAsync } from 'docx-preview';
 import { ProjectFile } from '../../types/project.js';
-import { formatDate, cn } from '../../lib/utils.js';
+import { formatDate, cn, resolveDocumentUrl } from '../../lib/utils.js';
 import {
   X,
   Download,
@@ -11,6 +11,7 @@ import {
   FileText,
   Maximize2,
   Minimize2,
+  RotateCw,
 } from 'lucide-react';
 
 export interface DocumentViewerModalProps {
@@ -46,6 +47,72 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
   };
 
+  const effectiveUrl = file ? resolveDocumentUrl(file.fileUrl) : '';
+
+  const loadDocument = useCallback(async () => {
+    if (!file) return;
+
+    setIsLoading(true);
+    setErrorMsg(null);
+    if (blobUrl) {
+      URL.revokeObjectURL(blobUrl);
+      setBlobUrl(null);
+    }
+
+    try {
+      if (isPdf) {
+        const response = await fetch(effectiveUrl);
+        if (!response.ok) {
+          throw new Error(`Server returned HTTP ${response.status}`);
+        }
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          throw new Error('Server returned JSON error instead of PDF data');
+        }
+        const blob = await response.blob();
+        const pdfBlob = new Blob([blob], { type: 'application/pdf' });
+        const url = URL.createObjectURL(pdfBlob);
+        setBlobUrl(url);
+        setIsLoading(false);
+        return;
+      }
+
+      if (isDocx) {
+        const response = await fetch(effectiveUrl);
+        if (!response.ok) {
+          throw new Error(`Failed to load document (HTTP ${response.status})`);
+        }
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          throw new Error('Server returned JSON error instead of Word document');
+        }
+        const blob = await response.blob();
+
+        if (docxContainerRef.current) {
+          docxContainerRef.current.innerHTML = '';
+          await renderAsync(blob, docxContainerRef.current, undefined, {
+            inWrapper: true,
+            ignoreWidth: false,
+            ignoreHeight: false,
+            className: 'docx-rendered-wrapper',
+          });
+        }
+        setIsLoading(false);
+      } else {
+        setIsLoading(false);
+      }
+    } catch (err: any) {
+      console.warn('Document preview error:', err);
+      setIsLoading(false);
+      setBlobUrl(null);
+      setErrorMsg(
+        file.fileName.toLowerCase().endsWith('.doc')
+          ? 'Older .doc format is best viewed with Microsoft Word or Google Docs.'
+          : 'Could not render in-browser preview. Please download the document or retry.'
+      );
+    }
+  }, [file, isPdf, isDocx, effectiveUrl]);
+
   useEffect(() => {
     if (!isOpen || !file) {
       setIsLoading(true);
@@ -57,84 +124,14 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
       return;
     }
 
-    let isCancelled = false;
-    setIsLoading(true);
-    setErrorMsg(null);
-
-    const loadDocument = async () => {
-      try {
-        if (isPdf) {
-          // Attempt to fetch blob for sandboxed preview, fallback to direct url if fetch fails
-          try {
-            const response = await fetch(file.fileUrl);
-            if (response.ok) {
-              const blob = await response.blob();
-              if (!isCancelled) {
-                const pdfBlob = new Blob([blob], { type: 'application/pdf' });
-                const url = URL.createObjectURL(pdfBlob);
-                setBlobUrl(url);
-                setIsLoading(false);
-                return;
-              }
-            }
-          } catch {
-            // Direct fileUrl fallback for PDF iframe
-          }
-
-          if (!isCancelled) {
-            setBlobUrl(file.fileUrl);
-            setIsLoading(false);
-          }
-          return;
-        }
-
-        if (isDocx) {
-          const response = await fetch(file.fileUrl);
-          if (!response.ok) {
-            throw new Error(`Failed to load document (HTTP ${response.status})`);
-          }
-          const blob = await response.blob();
-
-          if (isCancelled) return;
-
-          // Render DOCX into container
-          if (docxContainerRef.current && !isCancelled) {
-            docxContainerRef.current.innerHTML = '';
-            await renderAsync(blob, docxContainerRef.current, undefined, {
-              inWrapper: true,
-              ignoreWidth: false,
-              ignoreHeight: false,
-              className: 'docx-rendered-wrapper',
-            });
-          }
-          if (!isCancelled) {
-            setIsLoading(false);
-          }
-        } else {
-          setIsLoading(false);
-        }
-      } catch (err: any) {
-        if (!isCancelled) {
-          console.warn('Document preview error:', err);
-          setIsLoading(false);
-          setErrorMsg(
-            file.fileName.toLowerCase().endsWith('.doc')
-              ? 'Older .doc format is best viewed with Microsoft Word or Google Docs.'
-              : 'Could not render in-browser preview. Please download the document to view it.'
-          );
-        }
-      }
-    };
-
     loadDocument();
 
     return () => {
-      isCancelled = true;
       if (blobUrl) {
         URL.revokeObjectURL(blobUrl);
       }
     };
-  }, [isOpen, file?.id, file?.fileUrl]);
+  }, [isOpen, file?.id, file?.fileUrl, loadDocument]);
 
   // Handle escape key and lock body scroll
   useEffect(() => {
@@ -204,7 +201,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
           {/* Action buttons + Prominent Cross Button */}
           <div className="flex items-center gap-2 shrink-0">
             <a
-              href={blobUrl || file.fileUrl}
+              href={blobUrl || effectiveUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white rounded-xl border border-slate-700 transition"
@@ -215,7 +212,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
             </a>
 
             <a
-              href={file.fileUrl}
+              href={blobUrl || effectiveUrl}
               download={file.fileName}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition shadow-xs"
               title="Download file"
@@ -227,7 +224,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
             <button
               type="button"
               onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition"
+              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition cursor-pointer"
               title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
             >
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -265,8 +262,16 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
               <h4 className="text-sm font-bold text-slate-900 mb-1">{file.fileName}</h4>
               <p className="text-xs text-slate-500 mb-4">{errorMsg}</p>
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => loadDocument()}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition cursor-pointer"
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                  Retry Preview
+                </button>
                 <a
-                  href={file.fileUrl}
+                  href={blobUrl || effectiveUrl}
                   download={file.fileName}
                   className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-xs"
                 >

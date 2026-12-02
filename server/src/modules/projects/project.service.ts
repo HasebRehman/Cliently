@@ -1,4 +1,6 @@
 import { Prisma, ProjectStatus, ProjectBillingType, MilestoneStatus, MilestoneApprovalStatus } from '@prisma/client';
+import fs from 'fs';
+import path from 'path';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { TenantContext } from '../../types/express.js';
@@ -15,6 +17,24 @@ import {
   sendMilestoneApprovedEmail,
   sendMilestoneRevisionEmail,
 } from '../../lib/email.js';
+
+function tryReadFileBase64(fileUrl: string): string | null {
+  try {
+    const filename = path.basename(fileUrl);
+    const candidates = [
+      path.join(process.cwd(), 'uploads', 'projects', filename),
+      path.join(process.cwd(), 'server', 'uploads', 'projects', filename),
+    ];
+    for (const cand of candidates) {
+      if (fs.existsSync(cand)) {
+        return fs.readFileSync(cand).toString('base64');
+      }
+    }
+  } catch (err) {
+    console.warn('tryReadFileBase64 error:', err);
+  }
+  return null;
+}
 
 export class ProjectService {
   /**
@@ -74,6 +94,7 @@ export class ProjectService {
             fileUrl: f.fileUrl,
             fileType: f.fileType,
             fileSize: f.fileSize,
+            fileData: tryReadFileBase64(f.fileUrl),
           })),
         });
       }
@@ -391,6 +412,7 @@ export class ProjectService {
         where: {
           organizationId: ctx.organizationId,
           OR: [
+            { role: 'OWNER' },
             { projectId: project.id },
             { projectIds: { has: project.id } },
           ],
@@ -413,7 +435,10 @@ export class ProjectService {
         assignedMembers = await prisma.membership.findMany({
           where: {
             organizationId: ctx.organizationId,
-            projectId: project.id,
+            OR: [
+              { role: 'OWNER' },
+              { projectId: project.id },
+            ],
           },
           include: {
             user: {
@@ -432,6 +457,15 @@ export class ProjectService {
         console.warn('⚠️ Fallback assigned members query failed:', fallbackErr);
       }
     }
+
+    // Ensure Owner is always placed first in the team member list
+    assignedMembers.sort((a, b) => {
+      if (a.role === 'OWNER' && b.role !== 'OWNER') return -1;
+      if (b.role === 'OWNER' && a.role !== 'OWNER') return 1;
+      const nameA = `${a.user?.firstName || ''} ${a.user?.lastName || ''}`.trim();
+      const nameB = `${b.user?.firstName || ''} ${b.user?.lastName || ''}`.trim();
+      return nameA.localeCompare(nameB);
+    });
 
     return {
       id: project.id,
@@ -704,6 +738,7 @@ export class ProjectService {
             fileUrl: f.fileUrl,
             fileType: f.fileType,
             fileSize: f.fileSize,
+            fileData: tryReadFileBase64(f.fileUrl),
           },
         });
         records.push(file);

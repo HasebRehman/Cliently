@@ -1,13 +1,15 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useToast } from '../../contexts/ToastContext.js';
+import { useChatContext } from '../../contexts/ChatContext.js';
 import { api } from '../../lib/apiClient.js';
 import { Task, TaskPriority, TaskStatus } from '../../types/task.js';
 import { Project } from '../../types/project.js';
 import { CreateTaskModal } from '../../components/tasks/CreateTaskModal.js';
 import { EditTaskModal } from '../../components/tasks/EditTaskModal.js';
+import { TaskAssigneeAvatars } from '../../components/tasks/TaskAssigneeAvatars.js';
 import { AiTaskGeneratorModal } from '../../components/tasks/AiTaskGeneratorModal.js';
 import { Pagination } from '../../components/ui/Pagination.js';
 import {
@@ -22,14 +24,13 @@ import {
   CheckCircle2,
   Circle,
   Loader2,
-  List,
-  Kanban,
   Edit2,
   Trash2,
   Filter,
   ChevronDown,
   Check,
   X,
+  Lock,
 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
@@ -53,22 +54,162 @@ const getStatusConfig = (status: TaskStatus) => {
   return TASK_STATUS_OPTIONS.find((s) => s.value === status) || TASK_STATUS_OPTIONS[0];
 };
 
+// Animated Progress Circle Component (Declared at module level for stable hook execution)
+const TaskProgressCircle: React.FC<{
+  total: number;
+  done: number;
+  completed?: number;
+}> = ({ total, done, completed = 0 }) => {
+  const percentage = total > 0 ? Math.round((done / total) * 100) : 0;
+  const [animatedPercent, setAnimatedPercent] = useState(0);
+
+  useEffect(() => {
+    let start = 0;
+    const duration = 1000; // ms
+    const stepTime = 16;
+    const steps = duration / stepTime;
+    const increment = percentage / steps;
+    let current = start;
+
+    const timer = setInterval(() => {
+      current += increment;
+      if (current >= percentage) {
+        setAnimatedPercent(percentage);
+        clearInterval(timer);
+      } else {
+        setAnimatedPercent(Math.round(current));
+      }
+    }, stepTime);
+
+    return () => clearInterval(timer);
+  }, [percentage]);
+
+  const radius = 30;
+  const stroke = 5.5;
+  const normalizedRadius = radius - stroke * 0.5;
+  const circumference = normalizedRadius * 2 * Math.PI;
+  const strokeDashoffset = circumference - (animatedPercent / 100) * circumference;
+
+  return (
+    <div className="flex items-center gap-3.5 bg-[#1B1A55]/80 border border-[#535C91]/60 rounded-2xl p-2.5 px-4 shadow-lg backdrop-blur-md animate-in fade-in zoom-in-95 duration-500">
+      {/* Animated SVG Circular Progress Gauge */}
+      <div className="relative flex items-center justify-center shrink-0">
+        <svg height={radius * 2} width={radius * 2} className="-rotate-90">
+          <defs>
+            <linearGradient id="taskProgressGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#10B981" />
+              <stop offset="100%" stopColor="#34D399" />
+            </linearGradient>
+          </defs>
+          {/* Background Track Circle */}
+          <circle
+            stroke="#070F2B"
+            fill="transparent"
+            strokeWidth={stroke}
+            r={normalizedRadius}
+            cx={radius}
+            cy={radius}
+          />
+          {/* Animated Glowing Progress Stroke */}
+          <circle
+            stroke="url(#taskProgressGrad)"
+            fill="transparent"
+            strokeWidth={stroke}
+            strokeDasharray={`${circumference} ${circumference}`}
+            style={{
+              strokeDashoffset,
+              transition: 'stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1)',
+            }}
+            strokeLinecap="round"
+            r={normalizedRadius}
+            cx={radius}
+            cy={radius}
+          />
+        </svg>
+
+        {/* Center Percentage Display */}
+        <div className="absolute inset-0 flex items-center justify-center">
+          <span className="text-[11px] font-black text-white tracking-tight font-heading leading-none">
+            {animatedPercent}%
+          </span>
+        </div>
+      </div>
+
+      {/* Details & Counter */}
+      <div className="space-y-0.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-xs font-bold text-white font-heading">
+            Progress
+          </span>
+          <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.2 rounded-md">
+            {done} / {total} Done
+          </span>
+          {completed > 0 && (
+            <span className="text-[10px] font-bold text-amber-300 bg-amber-950/80 border border-amber-700/50 px-1.5 py-0.2 rounded-md">
+              {completed} Pending Review
+            </span>
+          )}
+        </div>
+        <p className="text-[11px] text-[#9290C3] leading-tight">
+          {total === 0
+            ? 'No tasks created'
+            : done === total
+            ? '🎉 100% Tasks Done!'
+            : `${total - done} task${total - done > 1 ? 's' : ''} remaining`}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 export const TasksPage: React.FC = () => {
-  const { currentRole } = useAuth();
+  const { currentRole, activeOrgId } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
+  const { subscribeToSocket } = useChatContext();
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Track pending status changes to prevent stale in-flight fetches from temporarily reverting status
+  const pendingStatusUpdatesRef = React.useRef<Map<string, { status: TaskStatus; timestamp: number }>>(new Map());
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlProjectId = searchParams.get('projectId') || searchParams.get('project');
+
   // Filters & State
-  const [viewMode, setViewMode] = useState<'LIST' | 'KANBAN'>('LIST');
+  const viewMode = 'LIST';
   const [statusFilter, setStatusFilter] = useState<'ALL' | TaskStatus>('ALL');
-  const [selectedProjectId, setSelectedProjectId] = useState<string>('ALL');
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(urlProjectId || 'ALL');
   const [priorityFilter, setPriorityFilter] = useState<'ALL' | TaskPriority>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const pageSize = 12;
+
+  // Sync selected project with URL search params
+  useEffect(() => {
+    const pId = searchParams.get('projectId') || searchParams.get('project');
+    if (pId && pId !== selectedProjectId) {
+      setSelectedProjectId(pId);
+      setPage(1);
+    }
+  }, [searchParams]);
+
+  const handleProjectChange = (projectId: string) => {
+    setSelectedProjectId(projectId);
+    setPage(1);
+    setIsProjectFilterOpen(false);
+    if (projectId === 'ALL') {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('projectId');
+      nextParams.delete('project');
+      setSearchParams(nextParams, { replace: true });
+    } else {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.set('projectId', projectId);
+      setSearchParams(nextParams, { replace: true });
+    }
+  };
 
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -127,28 +268,45 @@ export const TasksPage: React.FC = () => {
 
   const getAvailableStatusOptions = (currentStatus: TaskStatus) => {
     if (currentRole === 'MEMBER') {
+      if (currentStatus === 'DONE') {
+        return [];
+      }
       return TASK_STATUS_OPTIONS.filter(
         (opt) =>
           opt.value === 'TODO' ||
           opt.value === 'IN_PROGRESS' ||
-          opt.value === 'COMPLETED' ||
-          opt.value === currentStatus
+          opt.value === 'COMPLETED'
       );
     }
     return TASK_STATUS_OPTIONS;
   };
 
   // Fetch tasks
-  const fetchTasks = useCallback(async () => {
-    setIsLoading(true);
+  const fetchTasks = useCallback(async (isSilent = false) => {
+    if (!isSilent) setIsLoading(true);
     try {
       const res = await api.get<{ data: Task[] }>('/tasks');
-      const data = Array.isArray(res) ? res : (res as any)?.data || [];
-      setTasks(data);
+      const data: Task[] = Array.isArray(res) ? res : (res as any)?.data || [];
+      const now = Date.now();
+
+      // Merge data while protecting recent local status changes from stale server responses
+      const merged = data.map((t) => {
+        const pending = pendingStatusUpdatesRef.current.get(t.id);
+        if (pending) {
+          // Keep recent optimistic status if less than 10 seconds old
+          if (now - pending.timestamp < 10000 && t.status !== pending.status) {
+            return { ...t, status: pending.status };
+          } else if (t.status === pending.status) {
+            pendingStatusUpdatesRef.current.delete(t.id);
+          }
+        }
+        return t;
+      });
+      setTasks(merged);
     } catch (err) {
       console.error('Failed to load tasks:', err);
     } finally {
-      setIsLoading(false);
+      if (!isSilent) setIsLoading(false);
     }
   }, []);
 
@@ -162,21 +320,124 @@ export const TasksPage: React.FC = () => {
       .catch((err) => {
         console.error('Failed to fetch projects:', err);
       });
-  }, []);
+  }, [activeOrgId]);
 
   useEffect(() => {
     fetchTasks();
+  }, [fetchTasks, activeOrgId]);
+
+  // Periodic background fallback sync every 10s to ensure multi-tab consistency without network congestion
+  useEffect(() => {
+    const interval = setInterval(() => {
+      fetchTasks(true);
+    }, 10000);
+    return () => clearInterval(interval);
   }, [fetchTasks]);
 
-  // Quick Status Change handler
+  // Real-time task synchronization across all connected users
+  useEffect(() => {
+    const unsubscribe = subscribeToSocket((event: any) => {
+      if (!event || !event.type) return;
+
+      if (event.type === 'TASK_UPDATED') {
+        const updatedTask: Task | undefined = event.task;
+        const targetId: string | undefined = event.taskId || updatedTask?.id;
+        if (!targetId) return;
+
+        const targetStatus = event.status || updatedTask?.status;
+        if (targetStatus) {
+          const pending = pendingStatusUpdatesRef.current.get(targetId);
+          if (pending && pending.status === targetStatus) {
+            pendingStatusUpdatesRef.current.delete(targetId);
+          }
+        }
+
+        setTasks((prev) =>
+          prev.map((t) => {
+            if (t.id === targetId) {
+              return {
+                ...t,
+                ...(updatedTask || {}),
+                status: targetStatus || t.status,
+              };
+            }
+            return t;
+          })
+        );
+
+        setEditingTask((curr) => {
+          if (curr && curr.id === targetId) {
+            return {
+              ...curr,
+              ...(updatedTask || {}),
+              status: targetStatus || curr.status,
+            };
+          }
+          return curr;
+        });
+      } else if (event.type === 'TASK_CREATED') {
+        const newTask: Task | undefined = event.task;
+        if (!newTask?.id) return;
+        setTasks((prev) => {
+          if (prev.some((t) => t.id === newTask.id)) {
+            return prev.map((t) => (t.id === newTask.id ? { ...t, ...newTask } : t));
+          }
+          return [newTask, ...prev];
+        });
+      } else if (event.type === 'TASK_DELETED') {
+        const deletedId: string | undefined = event.taskId;
+        if (!deletedId) return;
+        setTasks((prev) => prev.filter((t) => t.id !== deletedId));
+        setEditingTask((curr) => (curr?.id === deletedId ? null : curr));
+      } else if (event.type === 'TASKS_BULK_CREATED') {
+        fetchTasks(true);
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [subscribeToSocket, fetchTasks]);
+
+  // Quick Status Change handler (Optimistic instant update)
   const handleStatusChange = async (taskId: string, newStatus: TaskStatus) => {
+    const targetTask = tasks.find((t) => t.id === taskId);
+    if (currentRole === 'MEMBER' && targetTask?.status === 'DONE') {
+      toastError('This task has been marked as Done by the owner and cannot be changed.');
+      return;
+    }
+    const previousStatus = targetTask?.status;
+    if (previousStatus === newStatus) return;
+
+    // 1. Record pending status change so no background fetch can revert it
+    pendingStatusUpdatesRef.current.set(taskId, { status: newStatus, timestamp: Date.now() });
+
+    // 2. Instantly update UI optimistically with 0ms delay
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
+    );
+    setEditingTask((curr) => (curr && curr.id === taskId ? { ...curr, status: newStatus } : curr));
+
+    // 3. Perform API update in background
     try {
-      await api.patch(`/tasks/${taskId}`, { status: newStatus });
-      setTasks((prev) =>
-        prev.map((t) => (t.id === taskId ? { ...t, status: newStatus } : t))
-      );
+      const res = await api.patch<{ data: Task }>(`/tasks/${taskId}`, { status: newStatus });
+      const serverTask = (res as any)?.data || res;
+      if (serverTask && serverTask.status) {
+        pendingStatusUpdatesRef.current.delete(taskId);
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, ...serverTask, status: serverTask.status } : t))
+        );
+      }
       toastSuccess(`Task status changed to ${newStatus.replace('_', ' ')}`);
     } catch (err: any) {
+      pendingStatusUpdatesRef.current.delete(taskId);
+      // Rollback on network/server error
+      if (previousStatus) {
+        setTasks((prev) =>
+          prev.map((t) => (t.id === taskId ? { ...t, status: previousStatus } : t))
+        );
+        setEditingTask((curr) => (curr && curr.id === taskId ? { ...curr, status: previousStatus } : curr));
+      }
       toastError(err?.message || 'Failed to update task status');
     }
   };
@@ -208,16 +469,51 @@ export const TasksPage: React.FC = () => {
     const titleMatch = task.title.toLowerCase().includes(query);
     const descMatch = task.description?.toLowerCase().includes(query);
     const projMatch = task.project?.name.toLowerCase().includes(query);
-    const assigneeMatch = `${task.assignee?.firstName || ''} ${task.assignee?.lastName || ''}`.toLowerCase().includes(query);
+    const assigneeMatch = (task.assignees && task.assignees.length > 0)
+      ? task.assignees.some((a) => `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().includes(query))
+      : `${task.assignee?.firstName || ''} ${task.assignee?.lastName || ''}`.toLowerCase().includes(query);
 
     return titleMatch || descMatch || projMatch || assigneeMatch;
   });
 
-  const todoTasks = tasks.filter((t) => t.status === 'TODO');
-  const inProgressTasks = tasks.filter((t) => t.status === 'IN_PROGRESS');
-  const completedTasks = tasks.filter((t) => t.status === 'COMPLETED');
-  const reviewTasks = tasks.filter((t) => t.status === 'REVIEW');
-  const doneTasks = tasks.filter((t) => t.status === 'DONE');
+  // Tasks scoped to the opened/selected project (or all tasks if 'ALL' is selected)
+  const scopedProjectTasks = useMemo(() => {
+    if (selectedProjectId === 'ALL') {
+      return tasks;
+    }
+    return tasks.filter((t) => t.projectId === selectedProjectId);
+  }, [tasks, selectedProjectId]);
+
+  const scopedTodoTasks = useMemo(() => scopedProjectTasks.filter((t) => t.status === 'TODO'), [scopedProjectTasks]);
+  const scopedInProgressTasks = useMemo(() => scopedProjectTasks.filter((t) => t.status === 'IN_PROGRESS'), [scopedProjectTasks]);
+  const scopedCompletedTasks = useMemo(() => scopedProjectTasks.filter((t) => t.status === 'COMPLETED'), [scopedProjectTasks]);
+  const scopedReviewTasks = useMemo(() => scopedProjectTasks.filter((t) => t.status === 'REVIEW'), [scopedProjectTasks]);
+  const scopedDoneTasks = useMemo(() => scopedProjectTasks.filter((t) => t.status === 'DONE'), [scopedProjectTasks]);
+
+  // Tasks for Kanban columns (scoped to project, priority, and search, separated by status)
+  const kanbanFilteredTasks = useMemo(() => {
+    return tasks.filter((task) => {
+      if (selectedProjectId !== 'ALL' && task.projectId !== selectedProjectId) return false;
+      if (priorityFilter !== 'ALL' && task.priority !== priorityFilter) return false;
+
+      if (!search.trim()) return true;
+      const query = search.toLowerCase();
+      const titleMatch = task.title.toLowerCase().includes(query);
+      const descMatch = task.description?.toLowerCase().includes(query);
+      const projMatch = task.project?.name?.toLowerCase().includes(query);
+      const assigneeMatch = (task.assignees && task.assignees.length > 0)
+        ? task.assignees.some((a) => `${a.firstName || ''} ${a.lastName || ''}`.toLowerCase().includes(query))
+        : `${task.assignee?.firstName || ''} ${task.assignee?.lastName || ''}`.toLowerCase().includes(query);
+
+      return Boolean(titleMatch || descMatch || projMatch || assigneeMatch);
+    });
+  }, [tasks, selectedProjectId, priorityFilter, search]);
+
+  const kanbanTodoTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'TODO'), [kanbanFilteredTasks]);
+  const kanbanInProgressTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'IN_PROGRESS'), [kanbanFilteredTasks]);
+  const kanbanCompletedTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'COMPLETED'), [kanbanFilteredTasks]);
+  const kanbanReviewTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'REVIEW'), [kanbanFilteredTasks]);
+  const kanbanDoneTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'DONE'), [kanbanFilteredTasks]);
 
   // Client role guard
   if (currentRole === 'CLIENT') {
@@ -328,113 +624,7 @@ export const TasksPage: React.FC = () => {
     }
   };
 
-// Animated Progress Circle Component
-const TaskProgressCircle: React.FC<{
-  total: number;
-  done: number;
-  completed?: number;
-}> = ({ total, done, completed = 0 }) => {
-  const percentage = total > 0 ? Math.round((done / total) * 100) : 0;
-  const [animatedPercent, setAnimatedPercent] = useState(0);
 
-  useEffect(() => {
-    let start = 0;
-    const duration = 1000; // ms
-    const stepTime = 16;
-    const steps = duration / stepTime;
-    const increment = percentage / steps;
-    let current = start;
-
-    const timer = setInterval(() => {
-      current += increment;
-      if (current >= percentage) {
-        setAnimatedPercent(percentage);
-        clearInterval(timer);
-      } else {
-        setAnimatedPercent(Math.round(current));
-      }
-    }, stepTime);
-
-    return () => clearInterval(timer);
-  }, [percentage]);
-
-  const radius = 30;
-  const stroke = 5.5;
-  const normalizedRadius = radius - stroke * 0.5;
-  const circumference = normalizedRadius * 2 * Math.PI;
-  const strokeDashoffset = circumference - (animatedPercent / 100) * circumference;
-
-  return (
-    <div className="flex items-center gap-3.5 bg-[#1B1A55]/80 border border-[#535C91]/60 rounded-2xl p-2.5 px-4 shadow-lg backdrop-blur-md animate-in fade-in zoom-in-95 duration-500">
-      {/* Animated SVG Circular Progress Gauge */}
-      <div className="relative flex items-center justify-center shrink-0">
-        <svg height={radius * 2} width={radius * 2} className="-rotate-90">
-          <defs>
-            <linearGradient id="taskProgressGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#10B981" />
-              <stop offset="100%" stopColor="#34D399" />
-            </linearGradient>
-          </defs>
-          {/* Background Track Circle */}
-          <circle
-            stroke="#070F2B"
-            fill="transparent"
-            strokeWidth={stroke}
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-          />
-          {/* Animated Glowing Progress Stroke */}
-          <circle
-            stroke="url(#taskProgressGrad)"
-            fill="transparent"
-            strokeWidth={stroke}
-            strokeDasharray={`${circumference} ${circumference}`}
-            style={{
-              strokeDashoffset,
-              transition: 'stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1)',
-            }}
-            strokeLinecap="round"
-            r={normalizedRadius}
-            cx={radius}
-            cy={radius}
-          />
-        </svg>
-
-        {/* Center Percentage Display */}
-        <div className="absolute inset-0 flex items-center justify-center">
-          <span className="text-[11px] font-black text-white tracking-tight font-heading leading-none">
-            {animatedPercent}%
-          </span>
-        </div>
-      </div>
-
-      {/* Details & Counter */}
-      <div className="space-y-0.5">
-        <div className="flex items-center gap-1.5 flex-wrap">
-          <span className="text-xs font-bold text-white font-heading">
-            Progress
-          </span>
-          <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.2 rounded-md">
-            {done} / {total} Done
-          </span>
-          {completed > 0 && (
-            <span className="text-[10px] font-bold text-amber-300 bg-amber-950/80 border border-amber-700/50 px-1.5 py-0.2 rounded-md">
-              {completed} Pending Review
-            </span>
-          )}
-        </div>
-        <p className="text-[11px] text-[#9290C3] leading-tight">
-          {total === 0
-            ? 'No tasks created'
-            : done === total
-            ? '🎉 100% Tasks Done!'
-            : `${total - done} task${total - done > 1 ? 's' : ''} remaining`}
-        </p>
-      </div>
-    </div>
-  );
-};
 
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
@@ -447,8 +637,13 @@ const TaskProgressCircle: React.FC<{
                 {currentRole === 'MEMBER' ? 'My Assigned Tasks' : 'Tasks'}
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1B1A55] text-[#9290C3] border border-[#535C91]/50">
-                {tasks.length} Total
+                {scopedProjectTasks.length} Total
               </span>
+              {selectedProject && selectedProjectId !== 'ALL' && (
+                <span className="text-xs font-semibold text-blue-300 bg-[#1B1A55] border border-[#535C91]/60 px-2.5 py-0.5 rounded-full truncate max-w-[200px]">
+                  {selectedProject.name}
+                </span>
+              )}
             </div>
             <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
               {currentRole === 'MEMBER'
@@ -460,9 +655,9 @@ const TaskProgressCircle: React.FC<{
           <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 flex-wrap">
             {/* Animated Progress Circle */}
             <TaskProgressCircle
-              total={tasks.length}
-              done={doneTasks.length}
-              completed={completedTasks.length}
+              total={scopedProjectTasks.length}
+              done={scopedDoneTasks.length}
+              completed={scopedCompletedTasks.length}
             />
 
             {currentRole === 'OWNER' && (
@@ -549,11 +744,7 @@ const TaskProgressCircle: React.FC<{
                 <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedProjectId('ALL');
-                      setPage(1);
-                      setIsProjectFilterOpen(false);
-                    }}
+                    onClick={() => handleProjectChange('ALL')}
                     className={cn(
                       "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors text-left cursor-pointer my-0.5",
                       selectedProjectId === 'ALL'
@@ -574,11 +765,7 @@ const TaskProgressCircle: React.FC<{
                       <button
                         key={p.id}
                         type="button"
-                        onClick={() => {
-                          setSelectedProjectId(p.id);
-                          setPage(1);
-                          setIsProjectFilterOpen(false);
-                        }}
+                        onClick={() => handleProjectChange(p.id)}
                         className={cn(
                           "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors text-left cursor-pointer my-0.5",
                           isSelected
@@ -662,47 +849,18 @@ const TaskProgressCircle: React.FC<{
             </div>
           </div>
 
-          {/* View Switcher (List vs Kanban) */}
-          <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80 shrink-0 self-end lg:self-auto">
-            <button
-              type="button"
-              onClick={() => setViewMode('LIST')}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer font-heading',
-                viewMode === 'LIST'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <List className="w-3.5 h-3.5" />
-              <span>List</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('KANBAN')}
-              className={cn(
-                'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer font-heading',
-                viewMode === 'KANBAN'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              )}
-            >
-              <Kanban className="w-3.5 h-3.5" />
-              <span>Board</span>
-            </button>
-          </div>
         </div>
 
         {/* Status Filter Tabs (Only shown in List mode) */}
         {viewMode === 'LIST' && (
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100">
             {[
-              { key: 'ALL', label: `All Tasks (${tasks.length})` },
-              { key: 'TODO', label: `To Do (${todoTasks.length})` },
-              { key: 'IN_PROGRESS', label: `In Progress (${inProgressTasks.length})` },
-              { key: 'COMPLETED', label: `Complete (${completedTasks.length})` },
-              { key: 'REVIEW', label: `In Review (${reviewTasks.length})` },
-              { key: 'DONE', label: `Done (${doneTasks.length})` },
+              { key: 'ALL', label: `All Tasks (${scopedProjectTasks.length})` },
+              { key: 'TODO', label: `To Do (${scopedTodoTasks.length})` },
+              { key: 'IN_PROGRESS', label: `In Progress (${scopedInProgressTasks.length})` },
+              { key: 'COMPLETED', label: `Complete (${scopedCompletedTasks.length})` },
+              { key: 'REVIEW', label: `In Review (${scopedReviewTasks.length})` },
+              { key: 'DONE', label: `Done (${scopedDoneTasks.length})` },
             ].map((tab) => (
               <button
                 key={tab.key}
@@ -804,16 +962,25 @@ const TaskProgressCircle: React.FC<{
                   <div className="col-span-4 flex items-start gap-3 min-w-0">
                     <button
                       type="button"
+                      disabled={currentRole === 'MEMBER' && task.status === 'DONE'}
                       onClick={() => {
+                        if (currentRole === 'MEMBER' && task.status === 'DONE') return;
                         if (currentRole === 'MEMBER') {
                           handleStatusChange(task.id, isCompleted ? 'TODO' : 'COMPLETED');
                         } else {
                           handleStatusChange(task.id, isDone ? 'TODO' : 'DONE');
                         }
                       }}
-                      className="mt-0.5 text-slate-400 hover:text-emerald-600 transition cursor-pointer shrink-0"
+                      className={cn(
+                        "mt-0.5 transition shrink-0",
+                        currentRole === 'MEMBER' && task.status === 'DONE'
+                          ? "cursor-not-allowed opacity-60"
+                          : "text-slate-400 hover:text-emerald-600 cursor-pointer"
+                      )}
                       title={
-                        currentRole === 'MEMBER'
+                        currentRole === 'MEMBER' && task.status === 'DONE'
+                          ? 'Task marked as Done by owner (Locked)'
+                          : currentRole === 'MEMBER'
                           ? isCompleted
                             ? 'Mark as To Do'
                             : 'Mark as Complete'
@@ -834,18 +1001,19 @@ const TaskProgressCircle: React.FC<{
                       )}
                     </button>
 
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 min-w-0">
                         <p
+                          title={task.title}
                           className={cn(
-                            'text-sm font-bold text-slate-900 truncate',
+                            'min-w-0 text-sm font-bold text-slate-900 truncate',
                             isDone && 'line-through text-slate-500'
                           )}
                         >
                           {task.title}
                         </p>
                         {task.aiGenerated && (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-md text-[9px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
+                          <span className="inline-flex shrink-0 items-center gap-1 px-1.5 py-0.2 rounded-md text-[9px] font-extrabold bg-amber-50 text-amber-700 border border-amber-200">
                             <Sparkles className="w-2.5 h-2.5 text-amber-500" />
                             AI
                           </span>
@@ -869,14 +1037,7 @@ const TaskProgressCircle: React.FC<{
 
                   {/* Assignee & Due Date */}
                   <div className="col-span-2 text-xs text-slate-600 space-y-0.5">
-                    <div className="flex items-center gap-1.5 font-semibold text-slate-800 truncate">
-                      <User className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span className="truncate">
-                        {task.assignee
-                          ? `${task.assignee.firstName} ${task.assignee.lastName}`
-                          : 'Unassigned'}
-                      </span>
-                    </div>
+                    <TaskAssigneeAvatars task={task} />
                     {formattedDueDate && (
                       <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                         <Calendar className="w-3 h-3 text-slate-400 shrink-0" />
@@ -893,30 +1054,43 @@ const TaskProgressCircle: React.FC<{
 
                   {/* Status Dropdown - Role restricted */}
                   <div className="col-span-2 relative" data-status-dropdown>
-                    <button
-                      type="button"
-                      onClick={() => setOpenStatusDropdownId(openStatusDropdownId === task.id ? null : task.id)}
-                      className={cn(
-                        "inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all text-left cursor-pointer shadow-2xs whitespace-nowrap",
-                        "focus:outline-none focus:ring-2 focus:ring-[#535C91]/20",
-                        openStatusDropdownId === task.id
-                          ? "border-[#535C91] bg-white ring-2 ring-[#535C91]/20 text-[#070F2B]"
-                          : "border-slate-200 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
-                      )}
-                    >
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className={cn("w-2 h-2 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
-                        <span className="whitespace-nowrap">{getStatusConfig(task.status).label}</span>
+                    {currentRole === 'MEMBER' && task.status === 'DONE' ? (
+                      <div
+                        className="inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-bold shadow-2xs whitespace-nowrap cursor-not-allowed"
+                        title="Task marked as Done by owner (Locked)"
+                      >
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className={cn("w-2 h-2 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
+                          <span className="whitespace-nowrap">{getStatusConfig(task.status).label}</span>
+                        </div>
+                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
                       </div>
-                      <ChevronDown
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setOpenStatusDropdownId(openStatusDropdownId === task.id ? null : task.id)}
                         className={cn(
-                          "w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ml-1",
-                          openStatusDropdownId === task.id && "rotate-180 text-[#535C91]"
+                          "inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all text-left cursor-pointer shadow-2xs whitespace-nowrap",
+                          "focus:outline-none focus:ring-2 focus:ring-[#535C91]/20",
+                          openStatusDropdownId === task.id
+                            ? "border-[#535C91] bg-white ring-2 ring-[#535C91]/20 text-[#070F2B]"
+                            : "border-slate-200 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
                         )}
-                      />
-                    </button>
+                      >
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className={cn("w-2 h-2 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
+                          <span className="whitespace-nowrap">{getStatusConfig(task.status).label}</span>
+                        </div>
+                        <ChevronDown
+                          className={cn(
+                            "w-3.5 h-3.5 text-slate-400 shrink-0 transition-transform duration-200 ml-1",
+                            openStatusDropdownId === task.id && "rotate-180 text-[#535C91]"
+                          )}
+                        />
+                      </button>
+                    )}
 
-                    {openStatusDropdownId === task.id && (
+                    {openStatusDropdownId === task.id && !(currentRole === 'MEMBER' && task.status === 'DONE') && (
                       <div
                         className={cn(
                           "absolute z-50 left-0 min-w-[145px] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in duration-150",
@@ -1001,11 +1175,11 @@ const TaskProgressCircle: React.FC<{
         <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-5 gap-3.5">
           {(
             [
-              { status: 'TODO', title: 'To Do', items: todoTasks, dot: 'bg-slate-400', border: 'border-slate-300' },
-              { status: 'IN_PROGRESS', title: 'In Progress', items: inProgressTasks, dot: 'bg-blue-500', border: 'border-blue-400' },
-              { status: 'COMPLETED', title: 'Complete', items: completedTasks, dot: 'bg-amber-500', border: 'border-amber-400' },
-              { status: 'REVIEW', title: 'In Review', items: reviewTasks, dot: 'bg-purple-500', border: 'border-purple-400' },
-              { status: 'DONE', title: 'Done', items: doneTasks, dot: 'bg-emerald-500', border: 'border-emerald-400' },
+              { status: 'TODO', title: 'To Do', items: kanbanTodoTasks, dot: 'bg-slate-400', border: 'border-slate-300' },
+              { status: 'IN_PROGRESS', title: 'In Progress', items: kanbanInProgressTasks, dot: 'bg-blue-500', border: 'border-blue-400' },
+              { status: 'COMPLETED', title: 'Complete', items: kanbanCompletedTasks, dot: 'bg-amber-500', border: 'border-amber-400' },
+              { status: 'REVIEW', title: 'In Review', items: kanbanReviewTasks, dot: 'bg-purple-500', border: 'border-purple-400' },
+              { status: 'DONE', title: 'Done', items: kanbanDoneTasks, dot: 'bg-emerald-500', border: 'border-emerald-400' },
             ] as const
           ).map((col) => (
             <div
@@ -1051,13 +1225,14 @@ const TaskProgressCircle: React.FC<{
 
                       {/* Title */}
                       <h4
+                        title={task.title}
                         onClick={() => {
                           if (currentRole === 'OWNER') {
                             setEditingTask(task);
                           }
                         }}
                         className={cn(
-                          'text-xs font-bold text-slate-900 line-clamp-2',
+                          'min-w-0 text-xs font-bold text-slate-900 truncate',
                           currentRole === 'OWNER' && 'cursor-pointer hover:text-blue-700 transition'
                         )}
                       >
@@ -1074,29 +1249,42 @@ const TaskProgressCircle: React.FC<{
                       {/* Role-based quick status picker inside card */}
                       <div className="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-2">
                         <div className="relative flex-1" data-status-dropdown>
-                          <button
-                            type="button"
-                            onClick={() => setOpenStatusDropdownId(openStatusDropdownId === task.id ? null : task.id)}
-                            className={cn(
-                              "w-full inline-flex items-center justify-between gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all text-left cursor-pointer shadow-2xs",
-                              openStatusDropdownId === task.id
-                                ? "border-[#535C91] bg-white ring-1 ring-[#535C91]/20 text-[#070F2B]"
-                                : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
-                            )}
-                          >
-                            <div className="flex items-center gap-1.5 min-w-0 pr-1">
-                              <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
-                              <span className="truncate">{getStatusConfig(task.status).label}</span>
+                          {currentRole === 'MEMBER' && task.status === 'DONE' ? (
+                            <div
+                              className="w-full inline-flex items-center justify-between gap-1 px-2 py-1 rounded-lg border border-slate-200 bg-slate-100/90 text-slate-400 text-[11px] font-bold shadow-2xs cursor-not-allowed"
+                              title="Task marked as Done by owner (Locked)"
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 pr-1">
+                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
+                                <span className="truncate">{getStatusConfig(task.status).label}</span>
+                              </div>
+                              <Lock className="w-3 h-3 text-slate-400 shrink-0" />
                             </div>
-                            <ChevronDown
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setOpenStatusDropdownId(openStatusDropdownId === task.id ? null : task.id)}
                               className={cn(
-                                "w-3 h-3 text-slate-400 shrink-0 transition-transform duration-200",
-                                openStatusDropdownId === task.id && "rotate-180 text-[#535C91]"
+                                "w-full inline-flex items-center justify-between gap-1 px-2 py-1 rounded-lg border text-[11px] font-bold transition-all text-left cursor-pointer shadow-2xs",
+                                openStatusDropdownId === task.id
+                                  ? "border-[#535C91] bg-white ring-1 ring-[#535C91]/20 text-[#070F2B]"
+                                  : "border-slate-200 bg-white text-slate-700 hover:border-slate-300"
                               )}
-                            />
-                          </button>
+                            >
+                              <div className="flex items-center gap-1.5 min-w-0 pr-1">
+                                <span className={cn("w-1.5 h-1.5 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
+                                <span className="truncate">{getStatusConfig(task.status).label}</span>
+                              </div>
+                              <ChevronDown
+                                className={cn(
+                                  "w-3 h-3 text-slate-400 shrink-0 transition-transform duration-200",
+                                  openStatusDropdownId === task.id && "rotate-180 text-[#535C91]"
+                                )}
+                              />
+                            </button>
+                          )}
 
-                          {openStatusDropdownId === task.id && (
+                          {openStatusDropdownId === task.id && !(currentRole === 'MEMBER' && task.status === 'DONE') && (
                             <div className="absolute z-50 bottom-full left-0 mb-1.5 w-36 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1 animate-in fade-in slide-in-from-bottom-1 duration-150">
                               {getAvailableStatusOptions(task.status).map((opt) => {
                                 const isSelected = task.status === opt.value;
@@ -1137,12 +1325,7 @@ const TaskProgressCircle: React.FC<{
 
                       {/* Assignee Footer */}
                       <div className="flex items-center justify-between text-[11px] text-slate-600">
-                        <div className="flex items-center gap-1.5 truncate">
-                          <User className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate text-[10px] font-medium">
-                            {task.assignee ? `${task.assignee.firstName} ${task.assignee.lastName}` : 'Unassigned'}
-                          </span>
-                        </div>
+                        <TaskAssigneeAvatars task={task} />
                         {task.aiGenerated && (
                           <span className="inline-flex items-center gap-0.5 px-1 py-0.2 rounded text-[8px] font-extrabold bg-amber-100 text-amber-800">
                             <Sparkles className="w-2 h-2 text-amber-600" /> AI
@@ -1159,7 +1342,7 @@ const TaskProgressCircle: React.FC<{
       )}
 
       {/* Manual Create Task Modal (Owner only) */}
-      {currentRole === 'OWNER' && (
+      {currentRole === 'OWNER' && showCreateModal && (
         <CreateTaskModal
           isOpen={showCreateModal}
           onClose={() => setShowCreateModal(false)}
@@ -1171,7 +1354,7 @@ const TaskProgressCircle: React.FC<{
       )}
 
       {/* AI Task Generator & Approval Wizard (Owner only) */}
-      {currentRole === 'OWNER' && (
+      {currentRole === 'OWNER' && showAiModal && (
         <AiTaskGeneratorModal
           isOpen={showAiModal}
           onClose={() => setShowAiModal(false)}
@@ -1254,7 +1437,12 @@ const TaskProgressCircle: React.FC<{
                     </span>
                     {taskToDelete.assignee && (
                       <span className="flex items-center gap-1 font-medium text-slate-600">
-                        <User className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="relative inline-flex w-3 h-3 rounded-full overflow-hidden shrink-0">
+                          <User className="w-full h-full text-slate-400" />
+                          {(taskToDelete.assignees?.[0]?.avatarUrl || taskToDelete.assignee?.avatarUrl) && (
+                            <img key={taskToDelete.assignees?.[0]?.avatarUrl || taskToDelete.assignee?.avatarUrl} src={taskToDelete.assignees?.[0]?.avatarUrl || taskToDelete.assignee?.avatarUrl || undefined} alt="Assignee profile" className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
+                          )}
+                        </span>
                         <span>{taskToDelete.assignee.firstName} {taskToDelete.assignee.lastName}</span>
                       </span>
                     )}

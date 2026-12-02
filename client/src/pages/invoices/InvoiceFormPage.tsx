@@ -97,6 +97,8 @@ export const InvoiceFormPage: React.FC = () => {
     handleSubmit,
     reset,
     watch,
+    setValue,
+    getValues,
     formState: { errors, isSubmitting },
   } = useForm<InvoiceFormData>({
     resolver: zodResolver(invoiceFormSchema),
@@ -118,6 +120,7 @@ export const InvoiceFormPage: React.FC = () => {
   });
 
   const watchedClientId = watch('clientId');
+  const watchedProjectId = watch('projectId');
 
   // Fetch projects filtered by selected client
   const { data: clientProjectsData } = useQuery({
@@ -125,6 +128,76 @@ export const InvoiceFormPage: React.FC = () => {
     queryFn: () => api.get<{ data: Project[] }>(`/projects?clientId=${watchedClientId}&limit=100`),
     enabled: Boolean(watchedClientId),
   });
+
+  const selectedProject = useMemo(() => {
+    return (clientProjectsData?.data || []).find((p) => p.id === watchedProjectId);
+  }, [clientProjectsData, watchedProjectId]);
+
+  const hasAutofilledRef = React.useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isEditing && selectedProject) {
+      const currentItems = getValues('items') || [];
+      const isFirstItemAutoOrEmpty =
+        currentItems.length === 1 &&
+        (!currentItems[0].description ||
+          currentItems[0].description.trim() === '' ||
+          currentItems[0].description.endsWith(' - Project Deliverables'));
+
+      if (isFirstItemAutoOrEmpty && selectedProject.budget) {
+        setValue('items.0.description', `${selectedProject.name} - Project Deliverables`);
+        setValue('items.0.qty', 1);
+        setValue('items.0.rate', Number(selectedProject.budget));
+      }
+
+      // Automatically sync Due Date & Issue Date with Project
+      if (selectedProject.deadline) {
+        const formattedDeadline = selectedProject.deadline.split('T')[0];
+        if (hasAutofilledRef.current !== selectedProject.id || getValues('dueDate') === due30Str) {
+          setValue('dueDate', formattedDeadline);
+        }
+
+        if (selectedProject.createdAt) {
+          const formattedCreatedAt = selectedProject.createdAt.split('T')[0];
+          if (hasAutofilledRef.current !== selectedProject.id || getValues('issueDate') === todayStr) {
+            if (new Date(formattedCreatedAt) <= new Date(formattedDeadline)) {
+              setValue('issueDate', formattedCreatedAt);
+            } else {
+              setValue('issueDate', formattedDeadline);
+            }
+          }
+        }
+      } else if (
+        selectedProject.createdAt &&
+        (hasAutofilledRef.current !== selectedProject.id || getValues('issueDate') === todayStr)
+      ) {
+        setValue('issueDate', selectedProject.createdAt.split('T')[0]);
+      }
+
+      hasAutofilledRef.current = selectedProject.id;
+    }
+  }, [selectedProject, isEditing, getValues, setValue, due30Str, todayStr]);
+
+  const handleApplyProjectBudget = () => {
+    if (!selectedProject) return;
+    if (selectedProject.budget) {
+      setValue('items.0.description', `${selectedProject.name} - Project Deliverables`);
+      setValue('items.0.qty', 1);
+      setValue('items.0.rate', Number(selectedProject.budget));
+    }
+    if (selectedProject.deadline) {
+      const formattedDeadline = selectedProject.deadline.split('T')[0];
+      setValue('dueDate', formattedDeadline);
+      if (selectedProject.createdAt) {
+        const formattedCreatedAt = selectedProject.createdAt.split('T')[0];
+        if (new Date(formattedCreatedAt) <= new Date(formattedDeadline)) {
+          setValue('issueDate', formattedCreatedAt);
+        } else {
+          setValue('issueDate', formattedDeadline);
+        }
+      }
+    }
+  };
 
   useEffect(() => {
     if (existingInvoice) {
@@ -266,29 +339,55 @@ export const InvoiceFormPage: React.FC = () => {
               {...register('issueDate')}
             />
 
-            <Input
-              type="date"
-              label="Due Date"
-              required
-              error={errors.dueDate?.message}
-              {...register('dueDate')}
-            />
+            <div>
+              <Input
+                type="date"
+                label="Due Date"
+                required
+                error={errors.dueDate?.message}
+                {...register('dueDate')}
+              />
+              {selectedProject?.deadline && (
+                <p className="text-[11px] text-[#535C91] font-semibold mt-1">
+                  Synced with project deadline
+                </p>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Dynamic Line Items Section */}
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900">Line Items</h2>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => append({ description: '', qty: 1, rate: 0 })}
-              leftIcon={<Plus className="w-3.5 h-3.5" />}
-            >
-              Add Item
-            </Button>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h2 className="text-sm font-bold text-slate-900">Line Items</h2>
+              {selectedProject?.budget && (
+                <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
+                  Project Budget: {formatMoney(Number(selectedProject.budget), currency)}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              {selectedProject?.budget && (
+                <button
+                  type="button"
+                  onClick={handleApplyProjectBudget}
+                  className="text-xs font-bold text-[#535C91] hover:text-[#070F2B] bg-[#535C91]/10 hover:bg-[#535C91]/20 border border-[#535C91]/20 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
+                  title="Auto-fill first line item with the project's total budget"
+                >
+                  Use Project Budget
+                </button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => append({ description: '', qty: 1, rate: 0 })}
+                leftIcon={<Plus className="w-3.5 h-3.5" />}
+              >
+                Add Item
+              </Button>
+            </div>
           </div>
 
           {errors.items?.message && (
@@ -411,15 +510,19 @@ export const InvoiceFormPage: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex justify-between text-slate-600">
-                  <span>Tax Rate:</span>
-                  <span className="text-slate-500 font-medium">{taxRate}% (Org Default)</span>
-                </div>
+                {taxRate > 0 && (
+                  <>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Tax Rate:</span>
+                      <span className="text-slate-500 font-medium">{taxRate}% (Org Default)</span>
+                    </div>
 
-                <div className="flex justify-between text-slate-600">
-                  <span>Tax Amount:</span>
-                  <span className="font-bold text-slate-800">{formatMoney(liveTotals.tax, currency)}</span>
-                </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Tax Amount:</span>
+                      <span className="font-bold text-slate-800">{formatMoney(liveTotals.tax, currency)}</span>
+                    </div>
+                  </>
+                )}
 
                 <div className="pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-bold text-slate-900">
                   <span>Estimated Total:</span>

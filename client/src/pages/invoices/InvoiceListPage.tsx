@@ -24,9 +24,10 @@ import {
   Download,
   Send,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 export const InvoiceListPage: React.FC = () => {
+  const navigate = useNavigate();
   const { currentRole, activeOrg } = useAuth();
   const { success, error } = useToast();
   const queryClient = useQueryClient();
@@ -177,7 +178,7 @@ export const InvoiceListPage: React.FC = () => {
                   : 'Create your first invoice to bill clients with dynamic line items and automated PDF generation.'
               }
               actionLabel={currentRole !== 'CLIENT' ? 'Create Invoice' : undefined}
-              onAction={currentRole !== 'CLIENT' ? () => {} : undefined}
+              onAction={currentRole !== 'CLIENT' ? () => navigate('/invoices/new') : undefined}
               actionIcon={<Plus className="w-4 h-4" />}
             />
           </div>

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { useAuth } from './AuthContext.js';
 import { api } from '../lib/apiClient.js';
 import { tokenStore } from '../lib/tokenStore.js';
+import { queryClient } from '../lib/queryClient.js';
 
 interface ChatContextType {
   unreadCount: number;
@@ -101,10 +102,22 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return;
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const host = window.location.hostname;
-      // In dev backend runs on port 5000
-      const wsUrl = `${protocol}//${host}:5000/ws/chat?token=${encodeURIComponent(token)}&orgId=${encodeURIComponent(activeOrgId)}`;
+      const currentToken = tokenStore.getAccessToken();
+      if (!currentToken || !activeOrgId) return;
+
+      const rawWsUrl = ((import.meta as any).env?.VITE_WS_URL as string) || '';
+      let baseWsUrl = rawWsUrl.trim();
+      if (!baseWsUrl) {
+        if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+          baseWsUrl = 'wss://cliently-backend.onrender.com/ws/chat';
+        } else {
+          const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+          const host = window.location.hostname;
+          baseWsUrl = `${protocol}//${host}:5000/ws/chat`;
+        }
+      }
+      const separator = baseWsUrl.includes('?') ? '&' : '?';
+      const wsUrl = `${baseWsUrl}${separator}token=${encodeURIComponent(currentToken)}&orgId=${encodeURIComponent(activeOrgId)}`;
 
       const ws = new WebSocket(wsUrl);
       socketRef.current = ws;
@@ -162,7 +175,13 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
             refreshUnreadCount();
           }
 
-          // Broadcast to all registered subscribers (e.g., active ChatPage)
+          // Real-time task events automatically invalidate task queries across the app
+          if (data.type?.startsWith('TASK_') || data.type === 'TASKS_BULK_CREATED') {
+            queryClient.invalidateQueries({ queryKey: ['tasks'] });
+            queryClient.invalidateQueries({ queryKey: ['projects'] });
+          }
+
+          // Broadcast to all registered subscribers (e.g., active ChatPage, TasksPage)
           subscribersRef.current.forEach((subscriber) => {
             try {
               subscriber(data);

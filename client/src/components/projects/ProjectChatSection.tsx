@@ -6,7 +6,6 @@ import { api } from '../../lib/apiClient.js';
 import { ChatMessage, ChatRoom } from '../../types/chat.js';
 import { ChatMessageBubble } from '../chat/ChatMessageBubble.js';
 import { TypingIndicator } from '../chat/TypingIndicator.js';
-import { JitsiMeetingModal } from '../meetings/JitsiMeetingModal.js';
 import { Button } from '../ui/Button.js';
 import {
   Send,
@@ -32,7 +31,6 @@ export const ProjectChatSection: React.FC<ProjectChatSectionProps> = ({
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
-  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
 
   const [attachment, setAttachment] = useState<{
     file: File;
@@ -285,7 +283,14 @@ export const ProjectChatSection: React.FC<ProjectChatSectionProps> = ({
               message={msg}
               isGroup={true}
               onDelete={handleDeleteMessage}
-              onJoinMeeting={(meetingId) => setActiveMeetingId(meetingId)}
+              onJoinMeeting={(meetingId) => {
+                api.get<any>(`/meetings/${meetingId}`).then((m) => {
+                  const url = m?.meetLink || 'https://meet.google.com/new';
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }).catch(() => {
+                  window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer');
+                });
+              }}
             />
           ))
         )}
@@ -326,18 +331,6 @@ export const ProjectChatSection: React.FC<ProjectChatSectionProps> = ({
           Send
         </Button>
       </form>
-
-      {/* Jitsi / JaaS Meeting Modal */}
-      {activeMeetingId && (
-        <JitsiMeetingModal
-          isOpen={Boolean(activeMeetingId)}
-          meetingId={activeMeetingId}
-          onClose={() => setActiveMeetingId(null)}
-          onMeetingEnded={() => {
-            loadProjectChat();
-          }}
-        />
-      )}
     </div>
   );
 };

@@ -5,7 +5,7 @@ import { api } from '../../lib/apiClient.js';
 import { Meeting } from '../../types/meeting.js';
 import { StartInstantMeetingModal } from '../../components/meetings/StartInstantMeetingModal.js';
 import { ScheduleMeetingModal } from '../../components/meetings/ScheduleMeetingModal.js';
-import { JitsiMeetingModal } from '../../components/meetings/JitsiMeetingModal.js';
+import { ConnectGoogleCalendarModal } from '../../components/meetings/ConnectGoogleCalendarModal.js';
 import {
   Video,
   Radio,
@@ -36,8 +36,23 @@ export const MeetingsPage: React.FC = () => {
 
   const [showStartModal, setShowStartModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
+  const [showConnectGoogleModal, setShowConnectGoogleModal] = useState(false);
+  const [googleStatus, setGoogleStatus] = useState<{ isConnected: boolean; email: string | null } | null>(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
+
+  const fetchGoogleStatus = useCallback(async () => {
+    try {
+      const res = await api.get<any>('/meetings/google/status');
+      const data = res?.data || res;
+      setGoogleStatus(data);
+    } catch {
+      // non-fatal
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchGoogleStatus();
+  }, [fetchGoogleStatus]);
 
   // Update clock every 10 seconds for real-time join button unlocking & expiration
   useEffect(() => {
@@ -73,6 +88,7 @@ export const MeetingsPage: React.FC = () => {
       api.post('/meetings/google/callback', { code, redirectUri })
         .then(async () => {
           toastSuccess('Google Calendar connected successfully!');
+          fetchGoogleStatus();
 
           // Check if there was a pending meeting saved prior to OAuth
           const pendingRaw = sessionStorage.getItem('cliently_pending_meeting');
@@ -98,13 +114,18 @@ export const MeetingsPage: React.FC = () => {
           window.history.replaceState({}, document.title, window.location.pathname);
         });
     }
-  }, [fetchMeetings, toastSuccess, toastError]);
+  }, [fetchMeetings, fetchGoogleStatus, toastSuccess, toastError]);
 
   const handleJoinMeeting = (meetingId: string) => {
-    setActiveMeetingId(meetingId);
+    const meeting = meetings.find((m) => m.id === meetingId);
+    const targetUrl = meeting?.meetLink || 'https://meet.google.com/new';
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
   };
 
-  const getGoogleCalendarUrl = (_meeting: Meeting) => {
+  const getGoogleCalendarUrl = (meeting: Meeting) => {
+    if (meeting.meetLink && meeting.meetLink.includes('meet.google.com')) {
+      return meeting.meetLink;
+    }
     return 'https://calendar.google.com/calendar/r';
   };
 
@@ -113,7 +134,13 @@ export const MeetingsPage: React.FC = () => {
     const params = new URLSearchParams(window.location.search);
     const joinId = params.get('join');
     if (joinId) {
-      setActiveMeetingId(joinId);
+      window.history.replaceState({}, document.title, window.location.pathname);
+      api.get<Meeting>(`/meetings/${joinId}`).then((m) => {
+        const url = m.meetLink || 'https://meet.google.com/new';
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }).catch(() => {
+        window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer');
+      });
     }
   }, []);
 
@@ -182,6 +209,25 @@ export const MeetingsPage: React.FC = () => {
 
           {currentRole !== 'CLIENT' && (
             <div className="flex items-center gap-3 flex-wrap">
+              {googleStatus?.isConnected ? (
+                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-semibold shadow-xs">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span>Google Calendar Connected</span>
+                  {googleStatus.email && (
+                    <span className="text-emerald-400/80 font-normal">({googleStatus.email})</span>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowConnectGoogleModal(true)}
+                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 shadow-sm transition cursor-pointer font-heading"
+                >
+                  <Calendar className="w-4 h-4 text-amber-400" />
+                  <span>Connect Google Calendar</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowScheduleModal(true)}
@@ -491,9 +537,11 @@ export const MeetingsPage: React.FC = () => {
       <StartInstantMeetingModal
         isOpen={showStartModal}
         onClose={() => setShowStartModal(false)}
-        onMeetingStarted={(newMeetingId) => {
+        onMeetingStarted={(_newMeetingId, meetLink) => {
           fetchMeetings();
-          setActiveMeetingId(newMeetingId);
+          if (meetLink) {
+            window.open(meetLink, '_blank', 'noopener,noreferrer');
+          }
         }}
       />
 
@@ -506,20 +554,14 @@ export const MeetingsPage: React.FC = () => {
         }}
       />
 
-      {/* Jitsi Meeting Video Room Modal */}
-      {activeMeetingId && (
-        <JitsiMeetingModal
-          isOpen={Boolean(activeMeetingId)}
-          meetingId={activeMeetingId}
-          onClose={() => {
-            setActiveMeetingId(null);
-            fetchMeetings();
-          }}
-          onMeetingEnded={() => {
-            fetchMeetings();
-          }}
-        />
-      )}
+      {/* Connect Google Calendar Modal */}
+      <ConnectGoogleCalendarModal
+        isOpen={showConnectGoogleModal}
+        onClose={() => {
+          setShowConnectGoogleModal(false);
+          fetchGoogleStatus();
+        }}
+      />
     </div>
   );
 };

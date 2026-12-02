@@ -1,4 +1,5 @@
 import argon2 from 'argon2';
+import bcrypt from 'bcryptjs';
 
 // Blocklist of the most common / easily guessable passwords
 const COMMON_PASSWORDS = new Set([
@@ -64,6 +65,10 @@ export async function hashPassword(password: string): Promise<string> {
 
 export async function verifyPassword(hash: string, plainText: string): Promise<boolean> {
   try {
+    // Older seeds and accounts used bcrypt; retain access without resetting their data.
+    if (/^\$2[ab]\$/.test(hash)) {
+      return await bcrypt.compare(plainText, hash);
+    }
     return await argon2.verify(hash, plainText);
   } catch {
     return false;

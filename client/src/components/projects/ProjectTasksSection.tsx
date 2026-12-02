@@ -1,12 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient.js';
 import { Project } from '../../types/project.js';
 import { Task, TaskPriority, TaskStatus } from '../../types/task.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useToast } from '../../contexts/ToastContext.js';
+import { useChatContext } from '../../contexts/ChatContext.js';
 import { CreateTaskModal } from '../tasks/CreateTaskModal.js';
 import { EditTaskModal } from '../tasks/EditTaskModal.js';
+import { Modal } from '../ui/Modal.js';
+import { Button } from '../ui/Button.js';
+import { StyledDropdown } from '../ui/StyledDropdown.js';
+import { TaskAssigneeAvatars } from '../tasks/TaskAssigneeAvatars.js';
 import { AiTaskGeneratorModal } from '../tasks/AiTaskGeneratorModal.js';
 import {
   CheckSquare,
@@ -14,12 +19,12 @@ import {
   Plus,
   Calendar,
   Clock,
-  User,
   CheckCircle2,
   Circle,
   Loader2,
   Edit2,
   Trash2,
+  Lock,
 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
@@ -30,6 +35,7 @@ export interface ProjectTasksSectionProps {
 export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ project }) => {
   const { currentRole } = useAuth();
   const { success: toastSuccess, error: toastError } = useToast();
+  const { subscribeToSocket } = useChatContext();
   const queryClient = useQueryClient();
 
   const isOwner = currentRole === 'OWNER';
@@ -39,6 +45,22 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showAiModal, setShowAiModal] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [taskToDelete, setTaskToDelete] = useState<Task | null>(null);
+  const taskListRef = useRef<HTMLDivElement>(null);
+  const [taskListHeight, setTaskListHeight] = useState<number>();
+  useLayoutEffect(() => {
+    const list = taskListRef.current;
+    if (!list) return;
+    const rows = Array.from(list.children).slice(0, 5) as HTMLElement[];
+    const measure = () => {
+      if (rows.length) setTaskListHeight(rows.reduce((height, row) => height + row.getBoundingClientRect().height, 0) + 2);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    rows.forEach((row) => observer.observe(row));
+    return () => observer.disconnect();
+  });
+
 
   // Fetch tasks for this specific project
   const {
@@ -52,21 +74,77 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
       return Array.isArray(res) ? res : (res as any)?.data || [];
     },
     enabled: Boolean(project.id),
+    refetchInterval: 10000,
   });
 
   const tasks: Task[] = tasksData || [];
 
-  // Status Change Mutation
+  // Real-time task synchronization
+  useEffect(() => {
+    const unsubscribe = subscribeToSocket((event: any) => {
+      if (!event || !event.type) return;
+
+      if (event.type === 'TASK_UPDATED') {
+        const updatedTask = event.task;
+        const targetId = event.taskId || updatedTask?.id;
+        if (!targetId) return;
+
+        queryClient.setQueryData<Task[]>(['tasks', { projectId: project.id }], (old) => {
+          if (!old) return old;
+          return old.map((t) =>
+            t.id === targetId
+              ? {
+                  ...t,
+                  ...(updatedTask || {}),
+                  status: event.status || updatedTask?.status || t.status,
+                }
+              : t
+          );
+        });
+      } else if (event.type === 'TASK_CREATED' && event.task?.projectId === project.id) {
+        refetch();
+      } else if (event.type === 'TASK_DELETED') {
+        queryClient.setQueryData<Task[]>(['tasks', { projectId: project.id }], (old) => {
+          if (!old) return old;
+          return old.filter((t) => t.id !== event.taskId);
+        });
+      } else if (event.type === 'TASKS_BULK_CREATED' && event.projectId === project.id) {
+        refetch();
+      }
+    });
+
+    return () => {
+      unsubscribe();
+    };
+  }, [subscribeToSocket, project.id, queryClient, refetch]);
+
+  // Status Change Mutation with instant optimistic update
   const statusMutation = useMutation({
     mutationFn: ({ taskId, status }: { taskId: string; status: TaskStatus }) =>
       api.patch(`/tasks/${taskId}`, { status }),
+    onMutate: async ({ taskId, status }) => {
+      await queryClient.cancelQueries({ queryKey: ['tasks', { projectId: project.id }] });
+      const previousTasks = queryClient.getQueryData<Task[]>(['tasks', { projectId: project.id }]);
+
+      queryClient.setQueryData<Task[]>(['tasks', { projectId: project.id }], (old) => {
+        if (!old) return old;
+        return old.map((t) => (t.id === taskId ? { ...t, status } : t));
+      });
+
+      return { previousTasks };
+    },
     onSuccess: (_data, variables) => {
       toastSuccess(`Task moved to ${variables.status.replace('_', ' ')}`);
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
-      refetch();
     },
-    onError: (err: any) => {
+    onError: (err: any, _vars, context) => {
+      if (context?.previousTasks) {
+        queryClient.setQueryData(['tasks', { projectId: project.id }], context.previousTasks);
+      }
       toastError(err?.message || 'Failed to update task status');
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['tasks'] });
     },
   });
 
@@ -75,6 +153,7 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
     mutationFn: (taskId: string) => api.delete(`/tasks/${taskId}`),
     onSuccess: () => {
       toastSuccess('Task deleted successfully');
+      setTaskToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['tasks'] });
       refetch();
     },
@@ -84,12 +163,18 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
   });
 
   const handleStatusChange = (taskId: string, newStatus: TaskStatus) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (isMember && target?.status === 'DONE') {
+      toastError('This task has been marked as Done by the owner and cannot be changed.');
+      return;
+    }
     statusMutation.mutate({ taskId, status: newStatus });
   };
 
   const handleDeleteTask = (taskId: string) => {
-    if (!window.confirm('Are you sure you want to delete this task?')) return;
-    deleteMutation.mutate(taskId);
+    if (!isOwner || deleteMutation.isPending) return;
+    deleteMutation.reset();
+    setTaskToDelete(tasks.find((task) => task.id === taskId) || null);
   };
 
   // Stats calculation
@@ -182,9 +267,9 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm">
       {/* Header */}
-      <div className="px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="px-6 py-4 rounded-t-2xl bg-[#070F2B] text-white border-b border-[#1B1A55] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#1B1A55] border border-[#535C91]/40 flex items-center justify-center text-blue-400 shrink-0 shadow-2xs">
             <CheckSquare className="w-5 h-5 text-[#9290C3]" />
@@ -299,7 +384,7 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
           )}
         </div>
       ) : (
-        <div className="rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+        <div ref={taskListRef} style={{ maxHeight: taskListHeight }} className="overflow-y-auto overscroll-contain rounded-xl border border-slate-200 divide-y divide-slate-100 [&>div:first-child]:rounded-t-xl [&>div:last-child]:rounded-b-xl">
           {tasks.map((task) => {
             const isDone = task.status === 'DONE';
             const isCompleted = task.status === 'COMPLETED';
@@ -323,16 +408,25 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
                   {!isClient && (
                     <button
                       type="button"
+                      disabled={isMember && task.status === 'DONE'}
                       onClick={() => {
+                        if (isMember && task.status === 'DONE') return;
                         if (isMember) {
                           handleStatusChange(task.id, isCompleted ? 'TODO' : 'COMPLETED');
                         } else {
                           handleStatusChange(task.id, isDone ? 'TODO' : 'DONE');
                         }
                       }}
-                      className="mt-0.5 text-slate-400 hover:text-emerald-600 transition cursor-pointer shrink-0"
+                      className={cn(
+                        "mt-0.5 transition shrink-0",
+                        isMember && task.status === 'DONE'
+                          ? "cursor-not-allowed opacity-60"
+                          : "text-slate-400 hover:text-emerald-600 cursor-pointer"
+                      )}
                       title={
-                        isMember
+                        isMember && task.status === 'DONE'
+                          ? 'Task marked as Done by owner (Locked)'
+                          : isMember
                           ? isCompleted
                             ? 'Mark as To Do'
                             : 'Mark as Complete'
@@ -369,7 +463,7 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
                       {getPriorityBadge(task.priority)}
                     </div>
                     {task.description && (
-                      <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">
+                      <p className="max-w-[80ch] text-[11px] text-slate-500 whitespace-pre-wrap break-words leading-relaxed mt-0.5">
                         {task.description}
                       </p>
                     )}
@@ -379,12 +473,7 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
                 {/* Right: Assignee, Due Date, Status, Actions */}
                 <div className="flex items-center gap-3 shrink-0 self-end sm:self-auto flex-wrap">
                   {/* Assignee */}
-                  <div className="flex items-center gap-1.5 text-xs text-slate-600 font-medium">
-                    <User className="w-3.5 h-3.5 text-slate-400" />
-                    <span className="truncate max-w-[110px]">
-                      {task.assignee ? `${task.assignee.firstName}` : 'Unassigned'}
-                    </span>
-                  </div>
+                  <TaskAssigneeAvatars task={task} />
 
                   {/* Due date & Estimated Hours */}
                   {formattedDueDate && (
@@ -403,30 +492,30 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
                   {/* Status Dropdown / Badge */}
                   {isClient ? (
                     getTaskStatusBadge(task.status)
-                  ) : (
-                    <select
-                      value={task.status}
-                      onChange={(e) => handleStatusChange(task.id, e.target.value as TaskStatus)}
-                      className="text-[11px] font-bold rounded-lg border border-slate-200 bg-white/90 px-2 py-1 text-slate-700 focus:outline-none focus:border-[#535C91] cursor-pointer shadow-2xs"
+                  ) : isMember && task.status === 'DONE' ? (
+                    <div
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 text-[11px] font-bold shadow-2xs cursor-not-allowed"
+                      title="Task marked as Done by owner (Locked)"
                     >
-                      {isMember ? (
-                        <>
-                          <option value="TODO">To Do</option>
-                          <option value="IN_PROGRESS">In Progress</option>
-                          <option value="COMPLETED">Complete</option>
-                          {task.status === 'REVIEW' && <option value="REVIEW" disabled>In Review</option>}
-                          {task.status === 'DONE' && <option value="DONE" disabled>Done</option>}
-                        </>
-                      ) : (
-                        <>
-                          <option value="TODO">To Do</option>
-                          <option value="IN_PROGRESS">In Progress</option>
-                          <option value="COMPLETED">Complete</option>
-                          <option value="REVIEW">In Review</option>
-                          <option value="DONE">Done</option>
-                        </>
-                      )}
-                    </select>
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+                      <span>Done</span>
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0 ml-0.5" />
+                    </div>
+                  ) : (
+                    <div className="w-36">
+                      <StyledDropdown
+                        portal
+                        label={`Status for ${task.title}`}
+                        value={task.status}
+                        onChange={(value) => handleStatusChange(task.id, value as TaskStatus)}
+                        options={[
+                          { value: 'TODO', label: 'To Do' },
+                          { value: 'IN_PROGRESS', label: 'In Progress' },
+                          { value: 'COMPLETED', label: 'Complete' },
+                          ...(!isMember ? [{ value: 'REVIEW', label: 'In Review' }, { value: 'DONE', label: 'Done' }] : []),
+                        ]}
+                      />
+                    </div>
                   )}
 
                   {/* Edit / Delete Buttons for Owner */}
@@ -456,6 +545,29 @@ export const ProjectTasksSection: React.FC<ProjectTasksSectionProps> = ({ projec
           })}
         </div>
       )}
+
+      <Modal
+        isOpen={isOwner && !!taskToDelete}
+        onClose={() => { if (!deleteMutation.isPending) setTaskToDelete(null); }}
+        title="Delete Task"
+        description="Confirm task deletion"
+        showCloseButton={!deleteMutation.isPending}
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-slate-600 leading-relaxed">
+            Are you sure you want to delete this task? This action cannot be undone and will permanently remove it from the workspace.
+          </p>
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+            <p className="text-sm font-bold text-slate-900 break-words">{taskToDelete?.title}</p>
+            <p className="text-xs text-slate-500">{project.name}</p>
+          </div>
+          {deleteMutation.isError && <p role="alert" className="text-sm text-rose-600">Unable to delete this task. Please try again.</p>}
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+            <Button variant="secondary" disabled={deleteMutation.isPending} onClick={() => setTaskToDelete(null)}>Cancel</Button>
+            <Button variant="danger" isLoading={deleteMutation.isPending} onClick={() => { if (isOwner && taskToDelete && !deleteMutation.isPending) deleteMutation.mutate(taskToDelete.id); }}>Delete Task</Button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Manual Create Task Modal */}
       {isOwner && (

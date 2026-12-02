@@ -6,7 +6,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { hashPassword, verifyPassword, getDummyHash } from '../../utils/passwordPolicy.js';
 import { generateRandomToken, hashToken } from '../../utils/crypto.js';
-import { sendVerificationEmail, sendPasswordResetEmail, sendExistingAccountNoticeEmail } from '../../lib/email.js';
+import { sendPasswordResetEmail, sendExistingAccountNoticeEmail } from '../../lib/email.js';
 import {
   RegisterInput,
   LoginInput,
@@ -28,7 +28,7 @@ function generateSlug(name: string): string {
 
 export class AuthService {
   /**
-   * 1. Register: Creates User, Organization, OWNER Membership, FREE Subscription, and Verification Token in one transaction.
+   * 1. Register: Creates User, Organization, OWNER Membership, FREE Subscription in one transaction.
    */
   async register(input: RegisterInput) {
     const existingUser = await prisma.user.findUnique({
@@ -37,7 +37,7 @@ export class AuthService {
 
     const genericResponse = {
       success: true,
-      message: 'Registration successful. Please check your email to verify your account.',
+      message: 'Registration successful. You can now sign in.',
     };
 
     if (existingUser) {
@@ -56,8 +56,6 @@ export class AuthService {
 
     const passwordHash = await hashPassword(input.password);
     const slug = generateSlug(input.orgName);
-    const rawVerifyToken = generateRandomToken(32);
-    const verifyTokenHash = hashToken(rawVerifyToken);
 
     await prisma.$transaction(async (tx) => {
       // Create User
@@ -101,15 +99,6 @@ export class AuthService {
         },
       });
 
-      // Create Email Verification Token (24h expiry)
-      await tx.emailVerificationToken.create({
-        data: {
-          userId: user.id,
-          tokenHash: verifyTokenHash,
-          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        },
-      });
-
       // Log activity
       await tx.activityLog.create({
         data: {
@@ -123,16 +112,9 @@ export class AuthService {
       });
     });
 
-    // Send verification email asynchronously
-    try {
-      await sendVerificationEmail(input.email, rawVerifyToken, input.firstName);
-    } catch {
-      // Non-blocking
-    }
-
     return {
       success: true,
-      message: 'Registration successful. Please check your email to verify your account.',
+      message: 'Registration successful. You can now sign in.',
     };
   }
 
@@ -160,50 +142,22 @@ export class AuthService {
       throw new AppError(genericErrorMessage, 401, 'INVALID_CREDENTIALS');
     }
 
-    // Check account lockout
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const remainingMinutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-      throw new AppError(
-        `Account is temporarily locked due to too many failed login attempts. Please try again in ${remainingMinutes} minute(s).`,
-        429,
-        'ACCOUNT_LOCKED'
-      );
-    }
-
     const isPasswordValid = await verifyPassword(user.passwordHash, input.password);
 
     if (!isPasswordValid) {
-      const newAttempts = user.failedLoginAttempts + 1;
-      const willLock = newAttempts >= 5;
-      const lockedUntil = willLock ? new Date(Date.now() + 15 * 60 * 1000) : null; // 15 min lock
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: newAttempts,
-          lockedUntil,
-        },
-      });
-
-      if (willLock) {
-        throw new AppError(
-          'Account has been temporarily locked for 15 minutes due to 5 consecutive failed login attempts.',
-          429,
-          'ACCOUNT_LOCKED'
-        );
-      }
-
       throw new AppError(genericErrorMessage, 401, 'INVALID_CREDENTIALS');
     }
 
-    // Reset failed login counter on success
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      },
-    });
+    // Reset failed login counter and unlock status on success if present
+    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          failedLoginAttempts: 0,
+          lockedUntil: null,
+        },
+      });
+    }
 
     // Create Refresh Token with new family
     const family = crypto.randomUUID();
@@ -449,7 +403,11 @@ export class AuthService {
     try {
       await sendPasswordResetEmail(user.email, rawToken, user.firstName);
     } catch {
-      // Non-blocking
+      throw new AppError(
+        'We could not send password reset instructions. Please try again shortly.',
+        503,
+        'EMAIL_DELIVERY_FAILED'
+      );
     }
 
     return genericResponse;

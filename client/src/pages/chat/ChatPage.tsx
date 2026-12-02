@@ -10,7 +10,6 @@ import { WhatsAppDoubleTick } from '../../components/chat/WhatsAppDoubleTick.js'
 import { NewDirectChatModal } from '../../components/chat/NewDirectChatModal.js';
 import { NewGroupChatModal } from '../../components/chat/NewGroupChatModal.js';
 import { GroupDetailsModal } from '../../components/chat/GroupDetailsModal.js';
-import { JitsiMeetingModal } from '../../components/meetings/JitsiMeetingModal.js';
 import {
   MessageSquare,
   Users,
@@ -58,7 +57,6 @@ export const ChatPage: React.FC = () => {
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [showGroupDetailsModal, setShowGroupDetailsModal] = useState(false);
   const [showMobileSidebar, setShowMobileSidebar] = useState(true);
-  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -815,7 +813,14 @@ export const ChatPage: React.FC = () => {
                     message={msg}
                     isGroup={activeRoom.type === 'GROUP'}
                     onDelete={handleDeleteMessage}
-                    onJoinMeeting={(mId) => setActiveMeetingId(mId)}
+                    onJoinMeeting={(mId) => {
+                      api.get<any>(`/meetings/${mId}`).then((m) => {
+                        const url = m?.meetLink || 'https://meet.google.com/new';
+                        window.open(url, '_blank', 'noopener,noreferrer');
+                      }).catch(() => {
+                        window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer');
+                      });
+                    }}
                   />
                 ))}
 
@@ -977,19 +982,6 @@ export const ChatPage: React.FC = () => {
           room={activeRoom}
           onParticipantRemoved={handleParticipantRemovedLocally}
           onParticipantsAdded={handleParticipantsAddedLocally}
-        />
-      )}
-
-      {activeMeetingId && (
-        <JitsiMeetingModal
-          isOpen={Boolean(activeMeetingId)}
-          meetingId={activeMeetingId}
-          onClose={() => setActiveMeetingId(null)}
-          onMeetingEnded={() => {
-            if (activeRoomId) {
-              fetchMessages(activeRoomId);
-            }
-          }}
         />
       )}
     </div>

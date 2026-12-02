@@ -37,10 +37,12 @@ export interface Task {
   aiGenerated: boolean;
   createdById?: string | null;
   assigneeId?: string | null;
+  assigneeIds?: string[];
   createdAt: string;
   updatedAt: string;
   project?: TaskProject;
   assignee?: TaskAssignee | null;
+  assignees?: TaskAssignee[];
   createdBy?: TaskCreator | null;
 }
 
@@ -53,6 +55,7 @@ export interface CreateTaskPayload {
   dueDate?: string | null;
   estimatedHours?: number | null;
   assigneeId?: string | null;
+  assigneeIds?: string[];
 }
 
 export interface UpdateTaskPayload {
@@ -63,6 +66,7 @@ export interface UpdateTaskPayload {
   dueDate?: string | null;
   estimatedHours?: number | null;
   assigneeId?: string | null;
+  assigneeIds?: string[];
   order?: number;
 }
 
@@ -77,6 +81,7 @@ export interface SuggestedAiTask {
   projectId: string;
   projectName: string;
   assigneeId?: string | null;
+  assigneeIds?: string[];
   selected?: boolean;
 }
 

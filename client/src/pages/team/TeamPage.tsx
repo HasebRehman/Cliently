@@ -418,9 +418,11 @@ export const TeamPage: React.FC = () => {
                       <td className="px-4 py-4">
                         <div className="h-5 bg-slate-100 rounded-full w-20" />
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="h-3.5 bg-slate-200 rounded w-24" />
-                      </td>
+                      {isOwner && (
+                        <td className="px-4 py-4">
+                          <div className="h-3.5 bg-slate-200 rounded w-24" />
+                        </td>
+                      )}
                       <td className="px-5 py-4 text-right">
                         <div className="h-7 bg-slate-100 rounded-lg w-10 ml-auto" />
                       </td>
@@ -527,11 +529,10 @@ export const TeamPage: React.FC = () => {
                     </>
                   ) : (
                     <>
-                      <th className="w-[26%] px-5 py-4">User</th>
-                      <th className="w-[28%] px-4 py-4">Email</th>
-                      <th className="w-[16%] px-4 py-4">Role</th>
-                      <th className="w-[15%] px-4 py-4">Status</th>
-                      <th className="w-[15%] px-4 py-4">Joined Date</th>
+                      <th className="w-[30%] px-5 py-4">User</th>
+                      <th className="w-[35%] px-4 py-4">Email</th>
+                      <th className="w-[18%] px-4 py-4">Role</th>
+                      <th className="w-[17%] px-4 py-4">Status</th>
                     </>
                   )}
                 </tr>
@@ -555,9 +556,11 @@ export const TeamPage: React.FC = () => {
                       <td className="px-4 py-4">
                         <div className="h-5 bg-slate-100 rounded-full w-20" />
                       </td>
-                      <td className="px-4 py-4">
-                        <div className="h-3.5 bg-slate-200 rounded w-24" />
-                      </td>
+                      {isOwner && (
+                        <td className="px-4 py-4">
+                          <div className="h-3.5 bg-slate-200 rounded w-24" />
+                        </td>
+                      )}
                       {isOwner && (
                         <td className="px-5 py-4 text-right">
                           <div className="h-7 bg-slate-100 rounded-lg w-8 ml-auto" />
@@ -567,7 +570,7 @@ export const TeamPage: React.FC = () => {
                   ))
                 ) : filteredMembers.length === 0 ? (
                   <tr>
-                    <td colSpan={isOwner ? 6 : 5} className="py-16 text-center">
+                    <td colSpan={isOwner ? 6 : 4} className="py-16 text-center">
                       <div className="flex flex-col items-center justify-center space-y-3 max-w-sm mx-auto">
                         <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
                           <Users className="w-6 h-6" />
@@ -608,8 +611,17 @@ export const TeamPage: React.FC = () => {
                       <tr key={member.id} className="hover:bg-slate-50/80 transition-colors group">
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                            <div className="relative w-9 h-9 rounded-xl overflow-hidden bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
                               {initials}
+                              {member.user?.avatarUrl && (
+                                <img
+                                  key={member.user.avatarUrl}
+                                  src={member.user.avatarUrl}
+                                  alt={`${member.user.firstName} ${member.user.lastName}`.trim()}
+                                  className="absolute inset-0 w-full h-full object-cover"
+                                  onError={(event) => { event.currentTarget.style.display = 'none'; }}
+                                />
+                              )}
                             </div>
                             <div className="min-w-0">
                               <div className="font-bold text-slate-900 truncate">
@@ -625,7 +637,9 @@ export const TeamPage: React.FC = () => {
                         <td className="px-4 py-4">
                           <PortalStatusBadge status="ACTIVE" hasPortalAccess={true} />
                         </td>
-                        <td className="px-4 py-4 text-slate-600">{formatDate(joinedDate)}</td>
+                        {isOwner && (
+                          <td className="px-4 py-4 text-slate-600">{formatDate(joinedDate)}</td>
+                        )}
                         {isOwner && (
                           <td className="px-5 py-4 text-right">
                             <div className="flex items-center justify-end gap-1.5">

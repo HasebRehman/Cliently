@@ -56,6 +56,8 @@ export const ProjectDetailPage: React.FC = () => {
     queryKey: ['project', id],
     queryFn: () => api.get<Project>(`/projects/${id}`),
     enabled: Boolean(id),
+    staleTime: 0,
+    refetchOnMount: 'always',
   });
 
   // Fetch project invoices (Only for Owner and Client; Members do not see Invoices)
@@ -212,7 +214,9 @@ export const ProjectDetailPage: React.FC = () => {
         </div>
 
         <div className="p-6 space-y-6">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs">
+          <div className={isMember ? 'grid grid-cols-1 gap-6 text-xs' : 'grid grid-cols-1 sm:grid-cols-3 gap-6 text-xs'}>
+            {!isMember && (
+              <>
             <div className="space-y-1">
               <span className="text-slate-500 font-bold uppercase tracking-wider block mb-1">
                 Project Model
@@ -241,6 +245,9 @@ export const ProjectDetailPage: React.FC = () => {
                 <span>{project.budget ? formatMoney(project.budget, currency) : 'No budget set'}</span>
               </div>
             </div>
+
+              </>
+            )}
 
             <div className="space-y-1">
               <span className="text-slate-500 font-bold uppercase tracking-wider block mb-1">

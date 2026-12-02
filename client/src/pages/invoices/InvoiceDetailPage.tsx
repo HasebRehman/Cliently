@@ -383,10 +383,12 @@ export const InvoiceDetailPage: React.FC = () => {
               </div>
             )}
 
-            <div className="flex justify-between text-slate-600">
-              <span>Tax ({Number(invoice.taxRate)}%):</span>
-              <span className="font-bold text-slate-800">{formatMoney(invoice.tax, currency)}</span>
-            </div>
+            {Number(invoice.taxRate) > 0 && Number(invoice.tax) > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Tax ({Number(invoice.taxRate)}%):</span>
+                <span className="font-bold text-slate-800">{formatMoney(invoice.tax, currency)}</span>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm font-bold text-slate-900">
               <span>Grand Total:</span>

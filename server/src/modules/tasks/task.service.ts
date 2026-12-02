@@ -1,5 +1,7 @@
 import path from 'path';
+import fs from 'fs';
 import { prisma } from '../../lib/prisma.js';
+import { realtimeChat } from '../../lib/ws.js';
 import { TenantContext } from '../../types/express.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import {
@@ -11,6 +13,57 @@ import {
 import { taskAiService, ExtractedDocument } from './task.ai.service.js';
 
 export class TaskService {
+  /**
+   * Helper to enrich tasks with full list of assignees based on assigneeIds and assigneeId
+   */
+  private async enrichTasksWithAssignees(tasks: any[]) {
+    if (!tasks || tasks.length === 0) return [];
+
+    const allUserIds = new Set<string>();
+    for (const t of tasks) {
+      if (t.assigneeId) allUserIds.add(t.assigneeId);
+      if (Array.isArray(t.assigneeIds)) {
+        for (const uid of t.assigneeIds) {
+          if (uid) allUserIds.add(uid);
+        }
+      }
+    }
+
+    const users = allUserIds.size > 0
+      ? await prisma.user.findMany({
+          where: { id: { in: Array.from(allUserIds) } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            avatarUrl: true,
+          },
+        })
+      : [];
+
+    const userMap = new Map(users.map((u) => [u.id, u]));
+
+    return tasks.map((t) => {
+      const rawIds = Array.isArray(t.assigneeIds) && t.assigneeIds.length > 0
+        ? (t.assigneeIds as string[])
+        : (t.assigneeId ? [t.assigneeId as string] : []);
+      const ids: string[] = Array.from(new Set(rawIds));
+      const assignees = ids.map((id) => userMap.get(id)).filter((u): u is NonNullable<typeof u> => Boolean(u));
+      return {
+        ...t,
+        assigneeIds: ids,
+        assignees,
+        assignee: assignees[0] || t.assignee || null,
+      };
+    });
+  }
+
+  private async enrichTaskWithAssignees(task: any) {
+    const [enriched] = await this.enrichTasksWithAssignees([task]);
+    return enriched;
+  }
+
   /**
    * List tasks for organization with role-based visibility and filters
    */
@@ -25,7 +78,10 @@ export class TaskService {
 
     // If role is MEMBER, team members are only able to see their own assigned tasks
     if (ctx.role === 'MEMBER') {
-      where.assigneeId = ctx.userId;
+      where.OR = [
+        { assigneeId: ctx.userId },
+        { assigneeIds: { has: ctx.userId } },
+      ];
       if (query.projectId) {
         where.projectId = query.projectId;
       }
@@ -46,7 +102,10 @@ export class TaskService {
         where.projectId = query.projectId;
       }
       if (query.assigneeId) {
-        where.assigneeId = query.assigneeId;
+        where.OR = [
+          { assigneeId: query.assigneeId },
+          { assigneeIds: { has: query.assigneeId } },
+        ];
       }
     }
 
@@ -96,8 +155,10 @@ export class TaskService {
       prisma.task.count({ where }),
     ]);
 
+    const enrichedTasks = await this.enrichTasksWithAssignees(tasks);
+
     return {
-      data: tasks,
+      data: enrichedTasks,
       pagination: {
         page,
         limit,
@@ -151,11 +212,12 @@ export class TaskService {
     }
 
     // Team members can only view their own assigned tasks
-    if (ctx.role === 'MEMBER' && task.assigneeId !== ctx.userId) {
+    const isAssigned = task.assigneeId === ctx.userId || (Array.isArray(task.assigneeIds) && task.assigneeIds.includes(ctx.userId));
+    if (ctx.role === 'MEMBER' && !isAssigned) {
       throw new AppError('You only have permission to view your own assigned tasks', 403, 'FORBIDDEN');
     }
 
-    return task;
+    return this.enrichTaskWithAssignees(task);
   }
 
   /**
@@ -174,16 +236,22 @@ export class TaskService {
       throw new AppError('Project not found in this organization', 404, 'PROJECT_NOT_FOUND');
     }
 
-    // If assignee specified, verify membership
-    if (data.assigneeId) {
-      const membership = await prisma.membership.findFirst({
+    // Extract and validate all assignees
+    const rawAssigneeIds: string[] = Array.isArray(data.assigneeIds)
+      ? (data.assigneeIds as string[]).filter(Boolean)
+      : (data.assigneeId ? [data.assigneeId] : []);
+    const assigneeIds = Array.from(new Set(rawAssigneeIds));
+    const primaryAssigneeId = assigneeIds[0] || data.assigneeId || null;
+
+    if (assigneeIds.length > 0) {
+      const memberships = await prisma.membership.findMany({
         where: {
-          userId: data.assigneeId,
+          userId: { in: assigneeIds },
           organizationId: ctx.organizationId,
         },
       });
-      if (!membership) {
-        throw new AppError('Assignee is not a member of this organization', 400, 'INVALID_ASSIGNEE');
+      if (memberships.length !== assigneeIds.length) {
+        throw new AppError('One or more assignees are not members of this organization', 400, 'INVALID_ASSIGNEE');
       }
     }
 
@@ -198,7 +266,8 @@ export class TaskService {
         dueDate: data.dueDate ? new Date(data.dueDate) : null,
         estimatedHours: data.estimatedHours,
         createdById: ctx.userId,
-        assigneeId: data.assigneeId,
+        assigneeId: primaryAssigneeId,
+        assigneeIds,
         aiGenerated: false,
       },
       include: {
@@ -221,7 +290,17 @@ export class TaskService {
       },
     });
 
-    return task;
+    const enrichedTask = await this.enrichTaskWithAssignees(task);
+
+    realtimeChat.broadcastToOrganization(ctx.organizationId, {
+      type: 'TASK_CREATED',
+      task: enrichedTask,
+      taskId: enrichedTask.id,
+      organizationId: ctx.organizationId,
+      createdBy: ctx.userId,
+    });
+
+    return enrichedTask;
   }
 
   /**
@@ -240,9 +319,13 @@ export class TaskService {
     }
 
     // Team members can only update their own assigned tasks, and only update status to TODO, IN_PROGRESS, or COMPLETED
+    const isAssigned = existing.assigneeId === ctx.userId || (Array.isArray(existing.assigneeIds) && existing.assigneeIds.includes(ctx.userId));
     if (ctx.role === 'MEMBER') {
-      if (existing.assigneeId !== ctx.userId) {
+      if (!isAssigned) {
         throw new AppError('You only have permission to update your own assigned tasks', 403, 'FORBIDDEN');
+      }
+      if (existing.status === 'DONE') {
+        throw new AppError('This task has been marked as Done by the owner and cannot be changed.', 403, 'TASK_LOCKED');
       }
       if (data.status && !['TODO', 'IN_PROGRESS', 'COMPLETED'].includes(data.status)) {
         throw new AppError('Team members can only set status to To Do, In Progress, or Complete', 403, 'FORBIDDEN');
@@ -252,15 +335,46 @@ export class TaskService {
       };
     }
 
-    if (data.assigneeId) {
-      const membership = await prisma.membership.findFirst({
-        where: {
-          userId: data.assigneeId,
-          organizationId: ctx.organizationId,
-        },
-      });
-      if (!membership) {
-        throw new AppError('Assignee is not a member of this organization', 400, 'INVALID_ASSIGNEE');
+    let assigneeUpdate: { assigneeId?: string | null; assigneeIds?: string[] } = {};
+    if (data.assigneeIds !== undefined) {
+      const rawAssigneeIds: string[] = Array.isArray(data.assigneeIds) ? (data.assigneeIds as string[]).filter(Boolean) : [];
+      const assigneeIds = Array.from(new Set(rawAssigneeIds));
+      const primaryAssigneeId = assigneeIds[0] || null;
+      if (assigneeIds.length > 0) {
+        const memberships = await prisma.membership.findMany({
+          where: {
+            userId: { in: assigneeIds },
+            organizationId: ctx.organizationId,
+          },
+        });
+        if (memberships.length !== assigneeIds.length) {
+          throw new AppError('One or more assignees are not members of this organization', 400, 'INVALID_ASSIGNEE');
+        }
+      }
+      assigneeUpdate = {
+        assigneeId: primaryAssigneeId,
+        assigneeIds,
+      };
+    } else if (data.assigneeId !== undefined) {
+      if (data.assigneeId) {
+        const membership = await prisma.membership.findFirst({
+          where: {
+            userId: data.assigneeId,
+            organizationId: ctx.organizationId,
+          },
+        });
+        if (!membership) {
+          throw new AppError('Assignee is not a member of this organization', 400, 'INVALID_ASSIGNEE');
+        }
+        assigneeUpdate = {
+          assigneeId: data.assigneeId,
+          assigneeIds: [data.assigneeId],
+        };
+      } else {
+        assigneeUpdate = {
+          assigneeId: null,
+          assigneeIds: [],
+        };
       }
     }
 
@@ -273,8 +387,8 @@ export class TaskService {
         ...(data.priority !== undefined ? { priority: data.priority } : {}),
         ...(data.dueDate !== undefined ? { dueDate: data.dueDate ? new Date(data.dueDate) : null } : {}),
         ...(data.estimatedHours !== undefined ? { estimatedHours: data.estimatedHours } : {}),
-        ...(data.assigneeId !== undefined ? { assigneeId: data.assigneeId } : {}),
         ...(data.order !== undefined ? { order: data.order } : {}),
+        ...assigneeUpdate,
       },
       include: {
         project: {
@@ -296,7 +410,18 @@ export class TaskService {
       },
     });
 
-    return updated;
+    const enrichedUpdated = await this.enrichTaskWithAssignees(updated);
+
+    realtimeChat.broadcastToOrganization(ctx.organizationId, {
+      type: 'TASK_UPDATED',
+      task: enrichedUpdated,
+      taskId: enrichedUpdated.id,
+      status: enrichedUpdated.status,
+      organizationId: ctx.organizationId,
+      updatedBy: ctx.userId,
+    });
+
+    return enrichedUpdated;
   }
 
   /**
@@ -316,6 +441,13 @@ export class TaskService {
 
     await prisma.task.delete({
       where: { id },
+    });
+
+    realtimeChat.broadcastToOrganization(ctx.organizationId, {
+      type: 'TASK_DELETED',
+      taskId: id,
+      organizationId: ctx.organizationId,
+      deletedBy: ctx.userId,
     });
 
     return { success: true, message: 'Task deleted successfully' };
@@ -358,13 +490,32 @@ export class TaskService {
 
     for (const file of targetExistingFiles) {
       try {
-        let fullPath = file.fileUrl;
-        if (fullPath.startsWith('/')) {
-          fullPath = fullPath.slice(1);
+        const filename = path.basename(file.fileUrl);
+        const candidates = [
+          path.join(process.cwd(), 'uploads', 'projects', filename),
+          path.join(process.cwd(), 'server', 'uploads', 'projects', filename),
+        ];
+        let resolvedPath = candidates.find((p) => fs.existsSync(p));
+
+        if (!resolvedPath && (file as any).fileData) {
+          const tempDir = fs.existsSync(path.join(process.cwd(), 'server', 'uploads'))
+            ? path.join(process.cwd(), 'server', 'uploads', 'projects')
+            : path.join(process.cwd(), 'uploads', 'projects');
+          if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+          const tempPath = path.join(tempDir, filename);
+          fs.writeFileSync(tempPath, Buffer.from((file as any).fileData, 'base64'));
+          resolvedPath = tempPath;
         }
-        const resolvedPath = path.isAbsolute(fullPath)
-          ? fullPath
-          : path.join(process.cwd(), fullPath);
+
+        if (!resolvedPath) {
+          let fullPath = file.fileUrl;
+          if (fullPath.startsWith('/')) {
+            fullPath = fullPath.slice(1);
+          }
+          resolvedPath = path.isAbsolute(fullPath)
+            ? fullPath
+            : path.join(process.cwd(), fullPath);
+        }
 
         const extractedText = await taskAiService.extractTextFromFile(resolvedPath, file.fileName);
         if (extractedText.trim()) {
@@ -397,6 +548,13 @@ export class TaskService {
 
           // Save newly uploaded file to project if not already there
           const relativeUrl = `uploads/projects/${path.basename(uploadedFile.path)}`;
+          let uploadedBase64: string | null = null;
+          try {
+            uploadedBase64 = fs.readFileSync(uploadedFile.path).toString('base64');
+          } catch (readErr) {
+            console.warn('Could not read uploadedFile for base64 backup:', readErr);
+          }
+
           await prisma.projectFile.create({
             data: {
               organizationId: ctx.organizationId,
@@ -405,6 +563,7 @@ export class TaskService {
               fileUrl: relativeUrl,
               fileType: uploadedFile.mimetype.includes('pdf') ? 'pdf' : 'word',
               fileSize: uploadedFile.size,
+              fileData: uploadedBase64,
             },
           });
         } catch (err) {
@@ -483,9 +642,25 @@ export class TaskService {
       throw new AppError('No tasks provided for approval', 400, 'NO_TASKS_TO_APPROVE');
     }
 
+    const normalizedTasks = params.tasks.map((task) => ({
+      ...task,
+      assigneeIds: [...new Set(task.assigneeIds ?? (task.assigneeId ? [task.assigneeId] : []))],
+    }));
+    const allAssigneeIds = [...new Set(normalizedTasks.flatMap((task) => task.assigneeIds))];
+    if (allAssigneeIds.length) {
+      const memberships = await prisma.membership.findMany({
+        where: { organizationId: ctx.organizationId, userId: { in: allAssigneeIds } },
+        select: { userId: true },
+      });
+      const allowed = new Set(memberships.map((member) => member.userId));
+      if (allAssigneeIds.some((id) => !allowed.has(id))) {
+        throw new AppError('One or more assignees are not members of this organization', 400, 'INVALID_ASSIGNEE');
+      }
+    }
+
     // Bulk create approved tasks inside a database transaction
     const createdTasks = await prisma.$transaction(
-      params.tasks.map((t, index) =>
+      normalizedTasks.map((t, index) =>
         prisma.task.create({
           data: {
             organizationId: ctx.organizationId,
@@ -496,7 +671,8 @@ export class TaskService {
             priority: t.priority || 'MEDIUM',
             dueDate: t.dueDate ? new Date(t.dueDate) : null,
             estimatedHours: t.estimatedHours || null,
-            assigneeId: t.assigneeId || null,
+            assigneeId: t.assigneeIds[0] || null,
+            assigneeIds: t.assigneeIds,
             createdById: ctx.userId,
             order: index,
             aiGenerated: true,
@@ -522,6 +698,14 @@ export class TaskService {
         })
       )
     );
+
+    realtimeChat.broadcastToOrganization(ctx.organizationId, {
+      type: 'TASKS_BULK_CREATED',
+      tasks: createdTasks,
+      projectId: params.projectId,
+      organizationId: ctx.organizationId,
+      createdBy: ctx.userId,
+    });
 
     return {
       success: true,
