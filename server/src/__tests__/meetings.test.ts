@@ -6,6 +6,8 @@ import { prisma } from '../lib/prisma.js';
 import { env } from '../config/env.js';
 import { Role } from '@prisma/client';
 
+vi.mock('../utils/jaasToken.js', () => ({ requireJaasConfiguration: vi.fn(), generateJaasToken: () => ({ token: 'signed-token', appId: 'vpaas-test' }) }));
+
 // Mock Prisma
 vi.mock('../lib/prisma.js', () => {
   const mockPrisma = {
@@ -243,6 +245,8 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.meeting.id).toBe('meeting-123');
       expect(res.body.data.meeting.status).toBe('live');
+      expect(res.body.data.meeting.provider).toBe('jitsi');
+      expect(res.body.data.meeting.meetLink).toContain('/meetings?join=meeting-123');
       expect(res.body.data.chatMessage.type).toBe('meeting');
     });
 
@@ -632,6 +636,8 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
       expect(res.body.data.id).toBe('meeting-future-789');
       expect(res.body.data.status).toBe('scheduled');
       expect(res.body.data.title).toBe('Friday Sprint Review');
+      expect(res.body.data.provider).toBe('jitsi');
+      expect(res.body.data.meetLink).toContain('/meetings?join=meeting-future-789');
     });
   });
 });

@@ -38,7 +38,9 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     ...(currentRole !== 'CLIENT'
       ? [{ name: 'Tasks', path: '/tasks', icon: CheckSquare }]
       : []),
-    { name: 'Invoices', path: '/invoices', icon: FileText },
+    ...(currentRole === 'OWNER' || currentRole === 'CLIENT'
+      ? [{ name: 'Invoices', path: '/invoices', icon: FileText }]
+      : []),
     { name: 'Meetings', path: '/meetings', icon: Video },
     { name: 'Messages', path: '/chat', icon: MessageSquare },
     ...(currentRole === 'OWNER'

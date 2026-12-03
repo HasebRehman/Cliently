@@ -201,6 +201,8 @@ class RealtimeChatServer {
           const unreadMessages = await prisma.chatMessage.findMany({
             where: {
               roomId,
+              type: { not: 'meeting' },
+              meetingId: null,
               senderId: { not: ws.userId },
               receipts: { none: { userId: ws.userId } },
             },
@@ -241,6 +243,8 @@ class RealtimeChatServer {
             const count = await prisma.chatMessage.count({
               where: {
                 roomId: r.roomId,
+                type: { not: 'meeting' },
+                meetingId: null,
                 senderId: { not: ws.userId },
                 ...(r.lastReadAt ? { createdAt: { gt: r.lastReadAt } } : {}),
                 receipts: { none: { userId: ws.userId } },

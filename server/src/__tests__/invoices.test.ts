@@ -705,28 +705,18 @@ describe('Phase 4 - Invoicing Engine, Security, and State Machine', () => {
   });
 
   describe('Role-Based Access Control', () => {
-    it('allows MEMBER to create, view, update, send, and duplicate invoices', async () => {
-      (prisma.client.findFirst as any).mockResolvedValue({ id: 'client-1', name: 'Acme' });
-      (prisma.invoice.count as any).mockResolvedValue(1);
-      (prisma.invoice.create as any).mockResolvedValue({
-        id: 'inv-member-1',
-        number: 'INV-0005',
-        status: InvoiceStatus.DRAFT,
-        client: { id: 'client-1', name: 'Acme' },
-        items: [],
-      });
-
-      const res = await request(app)
-        .post('/api/v1/invoices')
+    it.each([
+      ['get', ''], ['get', '/inv-1'], ['get', '/inv-1/pdf'],
+      ['post', ''], ['patch', '/inv-1'], ['post', '/inv-1/send'],
+      ['post', '/inv-1/resend'], ['post', '/inv-1/duplicate'],
+    ])('blocks MEMBER invoice access: %s %s', async (method, path) => {
+      const res = await (request(app) as any)[method](`/api/v1/invoices${path}`)
         .set('Authorization', `Bearer ${memberToken}`)
         .set('X-Organization-Id', orgId)
-        .send({
-          clientId: 'client-1',
-          dueDate: new Date(Date.now() + 86400000).toISOString(),
-          items: [{ description: 'Support', qty: 1, rate: 100 }],
-        });
-
-      expect(res.status).toBe(201);
+        .send({});
+      expect(res.status).toBe(403);
+      expect(prisma.invoice.findMany).not.toHaveBeenCalled();
+      expect(prisma.invoice.create).not.toHaveBeenCalled();
     });
 
     it('blocks MEMBER from cancelling an invoice (OWNER only)', async () => {

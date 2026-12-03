@@ -281,6 +281,7 @@ export class ChatService {
           },
         },
         messages: {
+          where: { type: { not: 'meeting' }, meetingId: null },
           take: 1,
           orderBy: { createdAt: 'desc' },
           include: {
@@ -303,6 +304,8 @@ export class ChatService {
         const unreadCount = await prisma.chatMessage.count({
           where: {
             roomId: room.id,
+            type: { not: 'meeting' },
+            meetingId: null,
             senderId: { not: ctx.userId },
             ...(lastReadAt ? { createdAt: { gt: lastReadAt } } : {}),
             receipts: { none: { userId: ctx.userId } },
@@ -407,6 +410,8 @@ export class ChatService {
     const messages = await prisma.chatMessage.findMany({
       where: {
         roomId,
+        type: { not: 'meeting' },
+        meetingId: null,
         ...(cursor ? { createdAt: { lt: new Date(cursor) } } : {}),
       },
       take: limit,
@@ -732,7 +737,7 @@ export class ChatService {
 
     // Find the latest remaining message in room to update last message preview
     const remainingLastMsg = await prisma.chatMessage.findFirst({
-      where: { roomId },
+      where: { roomId, type: { not: 'meeting' }, meetingId: null },
       orderBy: { createdAt: 'desc' },
       include: {
         sender: { select: { id: true, firstName: true, lastName: true } },
@@ -1055,6 +1060,8 @@ export class ChatService {
       const count = await prisma.chatMessage.count({
         where: {
           roomId: r.roomId,
+          type: { not: 'meeting' },
+          meetingId: null,
           senderId: { not: ctx.userId },
           ...(r.lastReadAt ? { createdAt: { gt: r.lastReadAt } } : {}),
           receipts: { none: { userId: ctx.userId } },

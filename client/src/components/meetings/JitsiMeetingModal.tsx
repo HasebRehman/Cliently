@@ -55,7 +55,6 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
   const [isAudioMuted, setIsAudioMuted] = useState(false);
   const [isVideoMuted, setIsVideoMuted] = useState(false);
   const [isTileView, setIsTileView] = useState(false);
-  const [micLevel, setMicLevel] = useState<number>(0);
 
   const jitsiContainerRef = useRef<HTMLDivElement | null>(null);
   const jitsiApiRef = useRef<any>(null);
@@ -82,62 +81,6 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
     initializedMeetingIdRef.current = null;
     onCloseRef.current();
   }, []);
-
-  // Real-time microphone audio level monitor for immediate visual proof of working voice
-  useEffect(() => {
-    if (!isOpen) {
-      setMicLevel(0);
-      return;
-    }
-
-    let audioCtx: AudioContext | null = null;
-    let analyser: AnalyserNode | null = null;
-    let micStream: MediaStream | null = null;
-    let animId: number | null = null;
-
-    const startMicMonitor = async () => {
-      try {
-        if (!navigator.mediaDevices?.getUserMedia) return;
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        audioCtx = new AudioContextClass();
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 64;
-        const source = audioCtx.createMediaStreamSource(micStream);
-        source.connect(analyser);
-
-        const dataArray = new Uint8Array(analyser.frequencyBinCount);
-
-        const updateLevel = () => {
-          if (!analyser) return;
-          analyser.getByteFrequencyData(dataArray);
-          let sum = 0;
-          for (let i = 0; i < dataArray.length; i++) {
-            sum += dataArray[i];
-          }
-          const avg = sum / dataArray.length;
-          setMicLevel(Math.min(100, Math.round((avg / 128) * 100)));
-          animId = requestAnimationFrame(updateLevel);
-        };
-
-        updateLevel();
-      } catch (err) {
-        console.warn('Mic volume monitor error:', err);
-      }
-    };
-
-    startMicMonitor();
-
-    return () => {
-      if (animId) cancelAnimationFrame(animId);
-      if (micStream) micStream.getTracks().forEach((t) => t.stop());
-      if (audioCtx) {
-        try {
-          audioCtx.close();
-        } catch {}
-      }
-    };
-  }, [isOpen]);
 
   // Audio test tone generator to test speaker output
   const handlePlaySpeakerTest = () => {
@@ -184,9 +127,6 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
           return;
         }
         setMeetingData(data);
-        const targetUrl = data.meetLink || 'https://meet.google.com/new';
-        window.open(targetUrl, '_blank', 'noopener,noreferrer');
-        handleModalClose();
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -234,292 +174,80 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
     }
   };
 
-  // Load Jitsi / JaaS script and initialize instance
+  // Only connect to the authenticated JaaS tenant. Public demo rooms require
+  // a separate login and cannot provide the embedded production experience.
   useEffect(() => {
-    if (!isOpen || !meetingData || !meetingData.roomName || !jitsiContainerRef.current) return;
-
-    if (initializedMeetingIdRef.current === meetingData.id && jitsiApiRef.current) {
+    if (!isOpen || !meetingData || meetingData.id !== meetingId || !jitsiContainerRef.current) return;
+    const appId = (meetingData.appId || '').split('/')[0].trim();
+    if (!meetingData.jwt || !appId || !meetingData.roomName) {
+      setErrorMessage('Video meetings are not configured. Ask the workspace owner to configure JaaS for Cliently.');
+      setIsLoading(false);
       return;
     }
-
-    initializedMeetingIdRef.current = meetingData.id;
-
-    const hasValidJaas = Boolean(
-      meetingData.jwt &&
-      meetingData.appId &&
-      meetingData.appId !== 'vpaas-magic-cookie-cliently' &&
-      !meetingData.appId.includes('placeholder')
-    );
-
-    const rawAppId = meetingData.appId || '';
-    const cleanAppId = hasValidJaas
-      ? (rawAppId.includes('/') ? rawAppId.split('/')[0].trim() : rawAppId.trim())
-      : '';
-
-    const domain = hasValidJaas ? '8x8.vc' : 'meet.jit.si';
-    const scriptSrc = hasValidJaas
-      ? `https://8x8.vc/${cleanAppId}/external_api.js`
-      : 'https://meet.jit.si/external_api.js';
-
-    let scriptElement = document.querySelector(`script[src="${scriptSrc}"]`) as HTMLScriptElement | null;
-
-    const initJitsi = () => {
-      if (!window.JitsiMeetExternalAPI || !jitsiContainerRef.current) {
-        setIsLoading(false);
-        return;
-      }
-
-      if (jitsiApiRef.current) {
-        try {
-          jitsiApiRef.current.dispose();
-        } catch {}
-        jitsiApiRef.current = null;
-      }
-
-      const container = jitsiContainerRef.current;
-      container.innerHTML = '';
-
-      // Intercept iframe insertion to enforce camera/mic/screen-share permissions
-      const originalAppendChild = container.appendChild.bind(container);
-      container.appendChild = function <T extends Node>(child: T): T {
-        if (child instanceof HTMLIFrameElement) {
-          const perms =
-            'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; screen-wake-lock; hid';
-          child.setAttribute('allow', perms);
-          child.allow = perms;
-        }
-        return originalAppendChild(child);
-      };
-
-      if (
-        window.JitsiMeetExternalAPI?.prototype?._createIFrame &&
-        !(window.JitsiMeetExternalAPI as any).__cliently_patched
-      ) {
-        const origCreate = window.JitsiMeetExternalAPI.prototype._createIFrame;
-        window.JitsiMeetExternalAPI.prototype._createIFrame = function (e: any, t: any, r: any) {
-          origCreate.call(this, e, t, r);
-          if (this._frame) {
-            const perms =
-              'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; screen-wake-lock; hid';
-            this._frame.setAttribute('allow', perms);
-            this._frame.allow = perms;
-          }
-        };
-        (window.JitsiMeetExternalAPI as any).__cliently_patched = true;
-      }
-
-      const observer = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-          mutation.addedNodes.forEach((node) => {
-            if (node instanceof HTMLIFrameElement) {
-              const perms =
-                'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; screen-wake-lock; hid';
-              node.setAttribute('allow', perms);
-              node.allow = perms;
-            }
-          });
-        });
-      });
-      observer.observe(container, { childList: true, subtree: true });
-
-      const rawRoom = meetingData.roomName!.replace(new RegExp(`^${cleanAppId}/?`), '');
-      const formattedRoomName = hasValidJaas && cleanAppId ? `${cleanAppId}/${rawRoom}` : rawRoom;
-      const currentUser = userRef.current;
-      const displayName = currentUser ? `${currentUser.firstName} ${currentUser.lastName}`.trim() : 'User';
-
+    let cancelled = false;
+    const scriptSrc = `https://8x8.vc/${encodeURIComponent(appId)}/external_api.js`;
+    let script = document.querySelector(`script[src="${scriptSrc}"]`) as HTMLScriptElement | null;
+    const initialize = () => {
+      if (cancelled || !jitsiContainerRef.current || !window.JitsiMeetExternalAPI) return;
       try {
-        const options: any = {
-          roomName: formattedRoomName,
-          parentNode: container,
-          jwt: hasValidJaas ? (meetingData.jwt || undefined) : undefined,
-          userInfo: {
-            displayName,
-            email: currentUser?.email,
-          },
-          configOverwrite: {
-            prejoinPageEnabled: false,
-            prejoinConfig: {
-              enabled: false,
-            },
-            startWithAudioMuted: false,
-            startWithVideoMuted: false,
-            startAudioOnly: false,
-            toolbarConfig: {
-              alwaysVisible: true,
-              autoHideWhileChatIsOpen: false,
-            },
-            disableDeepLinking: true,
-            enableLobby: false,
-            enableClosePage: false,
-            requireDisplayName: false,
-            p2p: {
-              enabled: true,
-            },
-            disableAudioLevels: false,
-            enableNoAudioDetection: true,
-            enableNoisyMicDetection: true,
-          },
-          interfaceConfigOverwrite: {
-            SHOW_JITSI_WATERMARK: false,
-            SHOW_WATERMARK_FOR_GUESTS: false,
-            SHOW_BRAND_WATERMARK: false,
-            TOOLBAR_ALWAYS_VISIBLE: true,
-            HIDE_INVITE_MORE_HEADER: true,
-            TOOLBAR_BUTTONS: [
-              'microphone',
-              'camera',
-              'closedcaptions',
-              'desktop',
-              'fullscreen',
-              'fodeviceselection',
-              'hangup',
-              'profile',
-              'chat',
-              'recording',
-              'livestreaming',
-              'etherpad',
-              'sharedvideo',
-              'settings',
-              'raisehand',
-              'videoquality',
-              'filmstrip',
-              'tileview',
-              'select-background',
-              'help',
-              'mute-everyone',
-              'security',
-            ],
-          },
-          width: '100%',
-          height: '100%',
-        };
-
-        const apiInstance = new window.JitsiMeetExternalAPI(domain, options);
-        jitsiApiRef.current = apiInstance;
-
-        const grantPermissions = () => {
-          const iframe = container.querySelector('iframe');
-          if (iframe) {
-            const perms =
-              'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write; screen-wake-lock; hid';
-            iframe.setAttribute('allow', perms);
-            iframe.allow = perms;
-          }
-        };
-        setTimeout(grantPermissions, 50);
-        setTimeout(grantPermissions, 300);
-
-        // Track mute states & perform auto-unmute
-        const checkAndUnmute = () => {
-          if (!apiInstance) return;
-
-          apiInstance
-            .isAudioMuted()
-            .then((muted: boolean) => {
-              setIsAudioMuted(muted);
-              if (muted) {
-                apiInstance.executeCommand('toggleAudio');
-              }
-            })
-            .catch(() => {});
-
-          apiInstance
-            .isVideoMuted()
-            .then((muted: boolean) => {
-              setIsVideoMuted(muted);
-              if (muted) {
-                apiInstance.executeCommand('toggleCamera');
-              }
-            })
-            .catch(() => {});
-        };
-
-        apiInstance.addEventListener('videoConferenceJoined', () => {
-          setIsLoading(false);
-          setTimeout(checkAndUnmute, 500);
-          setTimeout(checkAndUnmute, 1500);
-          setTimeout(checkAndUnmute, 3000);
+        jitsiApiRef.current?.dispose();
+        const currentUser = userRef.current;
+        const rawRoom = meetingData.roomName!.startsWith(`${appId}/`) ? meetingData.roomName!.slice(appId.length + 1) : meetingData.roomName!;
+        const instance = new window.JitsiMeetExternalAPI('8x8.vc', {
+          roomName: `${appId}/${rawRoom}`,
+          jwt: meetingData.jwt,
+          parentNode: jitsiContainerRef.current,
+          width: '100%', height: '100%',
+          userInfo: { displayName: currentUser ? `${currentUser.firstName} ${currentUser.lastName}`.trim() : 'User', email: currentUser?.email },
+          configOverwrite: { prejoinConfig: { enabled: true }, startWithAudioMuted: false, startWithVideoMuted: false, disableDeepLinking: true },
         });
-
-        apiInstance.addEventListener('tileViewChanged', ({ enabled }: { enabled: boolean }) => {
-          setIsTileView(enabled);
+        jitsiApiRef.current = instance;
+        initializedMeetingIdRef.current = meetingData.id;
+        const frame = instance.getIFrame?.();
+        frame?.setAttribute('allow', 'camera; microphone; fullscreen; display-capture; autoplay; clipboard-write');
+        instance.addEventListener('videoConferenceJoined', () => {
+          instance.isAudioMuted().then(setIsAudioMuted).catch(() => {});
+          instance.isVideoMuted().then(setIsVideoMuted).catch(() => {});
         });
-
-        apiInstance.addEventListener('audioMuteStatusChanged', ({ muted }: { muted: boolean }) => {
-          setIsAudioMuted(muted);
-        });
-
-        apiInstance.addEventListener('videoMuteStatusChanged', ({ muted }: { muted: boolean }) => {
-          setIsVideoMuted(muted);
-        });
-
-        apiInstance.addEventListener('cameraError', (err: any) => {
-          console.warn('Jitsi camera error:', err);
-          setMediaWarning('Camera error: Physical webcam may be in use by another app or shutter closed.');
-        });
-
-        apiInstance.addEventListener('micError', (err: any) => {
-          console.warn('Jitsi microphone error:', err);
-          setMediaWarning('Microphone error: Microphone hardware in use or blocked.');
-        });
-
-        // Auto close when participant hangs up or leaves
-        apiInstance.addEventListener('videoConferenceLeft', () => {
-          handleModalClose();
-        });
-
-        apiInstance.addEventListener('readyToClose', () => {
-          handleModalClose();
-        });
-
+        instance.addEventListener('audioMuteStatusChanged', ({ muted }: { muted: boolean }) => setIsAudioMuted(muted));
+        instance.addEventListener('videoMuteStatusChanged', ({ muted }: { muted: boolean }) => setIsVideoMuted(muted));
+        instance.addEventListener('tileViewChanged', ({ enabled }: { enabled: boolean }) => setIsTileView(enabled));
+        instance.addEventListener('cameraError', () => setMediaWarning('Camera could not start. Allow camera access in your browser and close other apps using it.'));
+        instance.addEventListener('micError', () => setMediaWarning('Microphone could not start. Allow microphone access in your browser and check the selected device.'));
+        instance.addEventListener('errorOccurred', () => setMediaWarning('The meeting provider reported a connection error. Check your connection and the configured JaaS API key.'));
+        instance.addEventListener('readyToClose', handleModalClose);
+        instance.addEventListener('videoConferenceLeft', handleModalClose);
         setIsLoading(false);
-      } catch (err: any) {
-        console.error('Error initializing Jitsi meeting:', err);
-        setErrorMessage('Failed to initialize video conference frame.');
+      } catch {
+        setErrorMessage('Unable to initialize the configured video room. Please try again.');
         setIsLoading(false);
       }
     };
-
-    if (!window.JitsiMeetExternalAPI) {
-      if (!scriptElement) {
-        scriptElement = document.createElement('script');
-        scriptElement.src = scriptSrc;
-        scriptElement.async = true;
-        scriptElement.onload = () => {
-          initJitsi();
-        };
-        scriptElement.onerror = () => {
-          const fallbackScript = document.createElement('script');
-          fallbackScript.src = 'https://meet.jit.si/external_api.js';
-          fallbackScript.async = true;
-          fallbackScript.onload = () => initJitsi();
-          fallbackScript.onerror = () => {
-            setErrorMessage('Unable to load video conference script from Jitsi. Check network connection.');
-            setIsLoading(false);
-          };
-          document.body.appendChild(fallbackScript);
-        };
-        document.body.appendChild(scriptElement);
-      } else {
-        scriptElement.addEventListener('load', initJitsi);
+    const failed = () => {
+      if (cancelled) return;
+      script?.remove();
+      setErrorMessage('Unable to load the configured meeting provider. Check your network and try again.');
+      setIsLoading(false);
+    };
+    if (script?.dataset.jaasLoaded === 'true' && window.JitsiMeetExternalAPI) initialize();
+    else {
+      if (!script) {
+        script = document.createElement('script'); script.src = scriptSrc; script.async = true;
+        document.body.appendChild(script);
       }
-    } else {
-      initJitsi();
+      script.addEventListener('load', initialize);
+      script.addEventListener('load', () => { if (script) script.dataset.jaasLoaded = 'true'; }, { once: true });
+      script.addEventListener('error', failed);
     }
-  }, [isOpen, meetingData?.id, meetingData?.roomName, meetingData?.jwt, handleModalClose]);
-
-  // Clean up Jitsi instance upon unmount
-  useEffect(() => {
     return () => {
-      if (jitsiApiRef.current) {
-        try {
-          jitsiApiRef.current.dispose();
-        } catch {}
-        jitsiApiRef.current = null;
-      }
+      cancelled = true;
+      script?.removeEventListener('load', initialize);
+      script?.removeEventListener('error', failed);
+      jitsiApiRef.current?.dispose();
+      jitsiApiRef.current = null;
       initializedMeetingIdRef.current = null;
     };
-  }, []);
+  }, [isOpen, meetingId, meetingData, handleModalClose]);
 
   // Lock body scroll when open
   useEffect(() => {
@@ -609,7 +337,7 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
               {/* Mic Toggle + Live Audio Level Visualizer */}
               <button
                 type="button"
-                onClick={handleToggleAudio}
+                onClick={handleToggleAudio} disabled={isLoading || !!errorMessage}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isAudioMuted
                     ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
@@ -624,32 +352,12 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
                 )}
                 <span className="hidden sm:inline">{isAudioMuted ? 'Muted' : 'Mic On'}</span>
 
-                {/* Animated Audio Frequency Equalizer Bars */}
-                {!isAudioMuted && (
-                  <div className="flex items-end gap-0.5 h-3 px-0.5" title="Live Microphone Volume">
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-75 ${
-                        micLevel > 5 ? 'h-3 bg-emerald-400' : 'h-1 bg-slate-500'
-                      }`}
-                    />
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-75 ${
-                        micLevel > 25 ? 'h-3 bg-emerald-400' : 'h-1.5 bg-slate-500'
-                      }`}
-                    />
-                    <span
-                      className={`w-0.5 rounded-full transition-all duration-75 ${
-                        micLevel > 50 ? 'h-3 bg-emerald-400' : 'h-1 bg-slate-500'
-                      }`}
-                    />
-                  </div>
-                )}
               </button>
 
               {/* Camera Toggle */}
               <button
                 type="button"
-                onClick={handleToggleVideo}
+                onClick={handleToggleVideo} disabled={isLoading || !!errorMessage}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                   isVideoMuted
                     ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'

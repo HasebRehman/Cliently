@@ -31,7 +31,7 @@ export interface Invoice {
   client?: {
     id: string;
     name: string;
-    email: string;
+    email?: string | null;
     company?: string | null;
     address?: string | null;
   };

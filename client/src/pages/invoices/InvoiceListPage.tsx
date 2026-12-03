@@ -263,6 +263,7 @@ export const InvoiceListPage: React.FC = () => {
 
                       {currentRole !== 'CLIENT' && inv.status === 'DRAFT' && (
                         <>
+                          {Boolean(inv.client?.email?.trim()) && (
                           <Button
                             variant="ghost"
                             size="sm"
@@ -274,6 +275,7 @@ export const InvoiceListPage: React.FC = () => {
                           >
                             <Send className="w-4 h-4" />
                           </Button>
+                          )}
 
                           <Link to={`/invoices/${inv.id}/edit`}>
                             <Button

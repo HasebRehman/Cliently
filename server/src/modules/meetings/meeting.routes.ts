@@ -65,6 +65,8 @@ router.post(
   meetingController.disconnectGoogleCalendar
 );
 
+router.post('/:id/calendar-sync', requireRole('OWNER', 'MEMBER'), validateRequest({ params: meetingParamSchema }), meetingController.syncMeetingCalendar);
+
 // 4. Get meeting details & fresh JaaS token
 router.get(
   '/:id',

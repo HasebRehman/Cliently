@@ -23,21 +23,21 @@ export const TypingIndicator: React.FC<TypingIndicatorProps> = ({ typingUsers })
         {typingUsers.map((user) => (
           <div
             key={user.userId}
-            className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 shadow-sm overflow-hidden"
+            className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-slate-600 shadow-sm overflow-hidden"
             title={user.userName}
           >
             {user.avatarUrl ? (
               <img src={user.avatarUrl} alt={user.userName} className="w-full h-full object-cover" />
             ) : (
-              <User className="w-3.5 h-3.5 text-slate-300" />
+              <User className="w-3.5 h-3.5 text-slate-600" />
             )}
           </div>
         ))}
       </div>
 
       {/* WhatsApp-style 3-dot bubble */}
-      <div className="bg-slate-800/90 text-slate-200 border border-slate-700/60 rounded-2xl rounded-bl-sm px-3.5 py-2 flex items-center gap-2 shadow-md">
-        <span className="text-xs text-slate-300 font-medium">{namesText}</span>
+      <div className="bg-white text-slate-600 border border-slate-200 rounded-2xl rounded-bl-sm px-3.5 py-2 flex items-center gap-2 shadow-md">
+        <span className="text-xs text-slate-600 font-medium">{namesText}</span>
         <div className="flex items-center gap-1">
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.3s]" />
           <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-bounce [animation-delay:-0.15s]" />

@@ -1,0 +1,20 @@
+import { it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MeetingsPage } from '../pages/meetings/MeetingsPage.js';
+const mocks = vi.hoisted(() => ({ get: vi.fn(), success: vi.fn(), error: vi.fn() }));
+vi.mock('../contexts/ToastContext.js', () => ({ useToast: () => ({ success: mocks.success, error: mocks.error }) }));
+vi.mock('../lib/apiClient.js', () => ({ api: mocks }));
+vi.mock('../contexts/AuthContext.js', () => ({ useAuth: () => ({ currentRole: 'OWNER' }) }));
+vi.mock('../components/meetings/JitsiMeetingModal.js', () => ({ JitsiMeetingModal: ({ meetingId }: { meetingId: string }) => <div role="dialog">Jitsi room {meetingId}</div> }));
+vi.mock('../components/meetings/StartInstantMeetingModal.js', () => ({ StartInstantMeetingModal: () => null }));
+vi.mock('../components/meetings/ScheduleMeetingModal.js', () => ({ ScheduleMeetingModal: () => null }));
+it('joins the embedded Jitsi room without showing a Calendar connection button', async () => {
+ mocks.get.mockResolvedValue([{ id: 'meeting', title: 'Team call', status: 'live', startTime: new Date().toISOString(), type: 'instant', host: {name:'Host'} }]);
+ const open = vi.spyOn(window, 'open').mockImplementation(() => null);
+ render(<MeetingsPage />);
+ fireEvent.click(await screen.findByRole('button', { name: /Join/ }));
+ expect(screen.getByRole('dialog')).toHaveTextContent('Jitsi room meeting');
+ expect(open).not.toHaveBeenCalled();
+ expect(mocks.get).toHaveBeenCalledWith('/meetings/google/status');
+ expect(screen.queryByRole('button', { name: /Connect Google Calendar|Google Calendar Connected/ })).not.toBeInTheDocument();
+});

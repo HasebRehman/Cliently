@@ -18,13 +18,16 @@ import {
   ArrowLeft,
   Download,
   Send,
-  Copy,
+  Eye,
   Edit2,
   Trash2,
   XCircle,
   Building,
   Mail,
   AlertCircle,
+  FileText,
+  Calendar,
+  FolderKanban,
 } from 'lucide-react';
 
 export const InvoiceDetailPage: React.FC = () => {
@@ -38,6 +41,7 @@ export const InvoiceDetailPage: React.FC = () => {
   const [cancelReason, setCancelReason] = useState('');
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isViewing, setIsViewing] = useState(false);
 
   // Fetch invoice details
   const {
@@ -88,18 +92,6 @@ export const InvoiceDetailPage: React.FC = () => {
     },
   });
 
-  const duplicateMutation = useMutation({
-    mutationFn: () => api.post<Invoice>(`/invoices/${id}/duplicate`),
-    onSuccess: (newInvoice) => {
-      success(`Duplicated as new draft ${newInvoice.number}`);
-      queryClient.invalidateQueries({ queryKey: ['invoices'] });
-      navigate(`/invoices/${newInvoice.id}`);
-    },
-    onError: (err) => {
-      error(getFriendlyErrorMessage(err));
-    },
-  });
-
   const deleteMutation = useMutation({
     mutationFn: () => api.delete(`/invoices/${id}`),
     onSuccess: () => {
@@ -111,6 +103,14 @@ export const InvoiceDetailPage: React.FC = () => {
       error(getFriendlyErrorMessage(err));
     },
   });
+
+  const handleViewPdf = async () => {
+    if (!invoice) return;
+    setIsViewing(true);
+    try { await api.viewPdf(`/invoices/${invoice.id}/pdf`); }
+    catch (err) { error(getFriendlyErrorMessage(err)); }
+    finally { setIsViewing(false); }
+  };
 
   const handleDownloadPdf = async () => {
     if (!invoice) return;
@@ -140,17 +140,17 @@ export const InvoiceDetailPage: React.FC = () => {
 
   const currency = invoice.organization?.currency || activeOrg?.currency || 'USD';
   const isDraft = invoice.status === 'DRAFT';
-  const canSend = isDraft && currentRole !== 'CLIENT';
-  const canResend = (invoice.status === 'SENT' || invoice.status === 'VIEWED' || invoice.status === 'OVERDUE') && currentRole !== 'CLIENT';
+  const hasClientEmail = Boolean(invoice.client?.email?.trim());
+  const canSend = isDraft && currentRole === 'OWNER' && hasClientEmail;
+  const canResend = (invoice.status === 'SENT' || invoice.status === 'VIEWED' || invoice.status === 'OVERDUE') && currentRole === 'OWNER' && hasClientEmail;
   const canCancel = (invoice.status === 'SENT' || invoice.status === 'VIEWED' || invoice.status === 'OVERDUE') && currentRole === 'OWNER';
-  const canEdit = isDraft && currentRole !== 'CLIENT';
+  const canEdit = isDraft && currentRole === 'OWNER';
   const canDelete = isDraft && currentRole === 'OWNER';
-  const canDuplicate = currentRole !== 'CLIENT';
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto">
+    <div className="space-y-6 max-w-5xl mx-auto">
       {/* Action Toolbar Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col gap-4">
         <Link
           to="/invoices"
           className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 transition"
@@ -159,7 +159,7 @@ export const InvoiceDetailPage: React.FC = () => {
           Back to Invoices
         </Link>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
           <Button
             variant="secondary"
             size="sm"
@@ -170,17 +170,9 @@ export const InvoiceDetailPage: React.FC = () => {
             Download PDF
           </Button>
 
-          {canDuplicate && (
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Copy className="w-4 h-4" />}
-              onClick={() => duplicateMutation.mutate()}
-              isLoading={duplicateMutation.isPending}
-            >
-              Duplicate
-            </Button>
-          )}
+          <Button variant="secondary" size="sm" leftIcon={<Eye className="w-4 h-4" />} onClick={handleViewPdf} isLoading={isViewing}>
+            View PDF
+          </Button>
 
           {canEdit && (
             <Link to={`/invoices/${invoice.id}/edit`}>
@@ -239,46 +231,32 @@ export const InvoiceDetailPage: React.FC = () => {
       </div>
 
       {/* Invoice Document Canvas */}
-      <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-10 shadow-sm space-y-8">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-sm space-y-6">
         {/* Document Header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 pb-8 border-b border-slate-100">
-          <div className="space-y-2">
-            <div className="flex items-center gap-3">
-              <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-                {invoice.number}
-              </h1>
-              <InvoiceStatusBadge status={invoice.status} />
-            </div>
-            <p className="text-xs text-slate-500">
-              Organization: <strong className="text-slate-800 font-bold">{invoice.organization?.name || activeOrg?.name}</strong>
-            </p>
-          </div>
-
-          <div className="sm:text-right space-y-1 text-xs text-slate-500">
-            <div>
-              <span className="text-slate-400">Issue Date:</span>{' '}
-              <strong className="text-slate-800 font-semibold">{formatDate(invoice.issueDate)}</strong>
-            </div>
-            <div>
-              <span className="text-slate-400">Payment Due:</span>{' '}
-              <strong className="text-slate-800 font-semibold">{formatDate(invoice.dueDate)}</strong>
-            </div>
-            {invoice.paidAt && (
-              <div className="text-emerald-600 font-bold">
-                Paid on: {formatDate(invoice.paidAt)}
+        <div className="-mx-5 -mt-5 sm:-mx-8 sm:-mt-8 rounded-t-2xl bg-[#070F2B] text-white p-5 sm:p-8 space-y-6">
+          <div className="flex flex-col sm:flex-row justify-between gap-5">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="p-3 rounded-xl bg-[#1B1A55] border border-[#535C91]/50 shrink-0"><FileText className="w-6 h-6 text-[#9290C3]" /></div>
+              <div className="min-w-0">
+                <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-1">Invoice</p>
+                <h1 className="text-2xl sm:text-3xl font-black tracking-tight break-words">{invoice.number}</h1>
+                <p className="text-sm text-slate-300 mt-2 break-words">{invoice.organization?.name || activeOrg?.name}</p>
               </div>
-            )}
-            {invoice.cancelledAt && (
-              <div className="text-rose-600 font-bold">
-                Cancelled on: {formatDate(invoice.cancelledAt)}
-              </div>
-            )}
+            </div>
+            <div className="self-start"><InvoiceStatusBadge status={invoice.status} /></div>
           </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-white/10 pt-5">
+            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Issue Date</p><p className="text-sm font-semibold flex items-center gap-2"><Calendar className="w-4 h-4 text-[#9290C3]" />{formatDate(invoice.issueDate)}</p></div>
+            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Payment Due</p><p className="text-sm font-semibold flex items-center gap-2"><Calendar className="w-4 h-4 text-[#9290C3]" />{formatDate(invoice.dueDate)}</p></div>
+            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Invoice Total</p><p className="text-xl font-black">{formatMoney(invoice.total, currency)}</p></div>
+          </div>
+          {invoice.paidAt && <p className="text-xs text-emerald-300 font-semibold">Paid on {formatDate(invoice.paidAt)}</p>}
+          {invoice.cancelledAt && <p className="text-xs text-rose-300 font-semibold">Cancelled on {formatDate(invoice.cancelledAt)}</p>}
         </div>
 
         {/* Bill To & Project Info */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs">
-          <div className="space-y-2 p-4 bg-slate-50 rounded-2xl border border-slate-200">
+        <div className={`grid grid-cols-1 gap-4 text-xs ${invoice.project ? 'sm:grid-cols-2' : ''}`}>
+          <div className="space-y-3 p-5 bg-slate-50/70 rounded-xl border border-slate-200">
             <span className="text-slate-500 font-bold uppercase tracking-wider block">Billed To</span>
             {invoice.client ? (
               <div className="space-y-1">
@@ -289,10 +267,11 @@ export const InvoiceDetailPage: React.FC = () => {
                     {invoice.client.company}
                   </p>
                 )}
-                <p className="text-slate-500 flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-slate-400" />
-                  {invoice.client.email}
-                </p>
+                {invoice.client.email && (
+                  <a href={`mailto:${invoice.client.email}`} className="text-slate-500 hover:text-[#535C91] flex items-center gap-1.5 break-all">
+                    <Mail className="w-3.5 h-3.5 text-slate-400 shrink-0" />{invoice.client.email}
+                  </a>
+                )}
                 {invoice.client.address && (
                   <p className="text-slate-600 mt-1 whitespace-pre-wrap">{invoice.client.address}</p>
                 )}
@@ -303,8 +282,8 @@ export const InvoiceDetailPage: React.FC = () => {
           </div>
 
           {invoice.project && (
-            <div className="space-y-2 p-4 bg-slate-50 rounded-2xl border border-slate-200">
-              <span className="text-slate-500 font-bold uppercase tracking-wider block">Project Reference</span>
+            <div className="space-y-3 p-5 bg-slate-50/70 rounded-xl border border-slate-200">
+              <span className="text-slate-500 font-bold uppercase tracking-wider block"><span className="inline-flex items-center gap-2"><FolderKanban className="w-3.5 h-3.5" />Project Reference</span></span>
               <p className="text-sm font-bold text-slate-900">{invoice.project.name}</p>
               <Link
                 to={`/projects/${invoice.project.id}`}
@@ -331,10 +310,10 @@ export const InvoiceDetailPage: React.FC = () => {
             <TableBody>
               {invoice.items.map((item, idx) => (
                 <TableRow key={item.id || idx}>
-                  <TableCell className="font-semibold text-slate-800">{item.description}</TableCell>
+                  <TableCell className="font-semibold text-slate-800 whitespace-pre-wrap break-words min-w-[200px]">{item.description}</TableCell>
                   <TableCell className="text-center text-slate-600">{Number(item.qty)}</TableCell>
-                  <TableCell className="text-right text-slate-600">{formatMoney(item.rate, currency)}</TableCell>
-                  <TableCell className="text-right font-bold text-slate-900">
+                  <TableCell className="text-right text-slate-600 whitespace-nowrap">{formatMoney(item.rate, currency)}</TableCell>
+                  <TableCell className="text-right font-bold text-slate-900 whitespace-nowrap">
                     {formatMoney(item.amount, currency)}
                   </TableCell>
                 </TableRow>
@@ -344,8 +323,8 @@ export const InvoiceDetailPage: React.FC = () => {
         </div>
 
         {/* Totals Breakdown */}
-        <div className="flex flex-col sm:flex-row justify-between items-start gap-8 pt-4">
-          <div className="space-y-4 flex-1 text-xs">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 pt-2 items-start">
+          <div className="space-y-4 min-w-0 text-xs">
             {invoice.notes && (
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-1">
                 <span className="font-bold text-slate-700 block">Notes:</span>
@@ -370,7 +349,8 @@ export const InvoiceDetailPage: React.FC = () => {
             )}
           </div>
 
-          <div className="w-full sm:w-72 bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-3 text-xs">
+          <div className="w-full bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4 text-xs">
+            <h2 className="text-sm font-bold text-slate-900 pb-3 border-b border-slate-200">Payment Summary</h2>
             <div className="flex justify-between text-slate-600">
               <span>Subtotal:</span>
               <span className="font-bold text-slate-800">{formatMoney(invoice.subtotal, currency)}</span>
@@ -392,7 +372,7 @@ export const InvoiceDetailPage: React.FC = () => {
 
             <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm font-bold text-slate-900">
               <span>Grand Total:</span>
-              <span className="text-lg text-blue-600 font-black">{formatMoney(invoice.total, currency)}</span>
+              <span className="text-xl text-[#1B1A55] font-black">{formatMoney(invoice.total, currency)}</span>
             </div>
           </div>
         </div>

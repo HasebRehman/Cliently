@@ -15,44 +15,44 @@ import {
 const router = Router();
 
 // All invoice endpoints require authentication and tenant context
-router.use(requireAuth, requireOrgContext);
+router.use(requireAuth, requireOrgContext, requireRole('OWNER', 'CLIENT'));
 
-// 1. List invoices (OWNER, MEMBER, CLIENT)
+// 1. List invoices (OWNER, CLIENT)
 router.get(
   '/',
-  requireRole('OWNER', 'MEMBER', 'CLIENT'),
+  requireRole('OWNER', 'CLIENT'),
   validateRequest({ query: invoiceQuerySchema }),
   invoiceController.listInvoices
 );
 
-// 2. Create invoice (OWNER, MEMBER)
+// 2. Create invoice (OWNER)
 router.post(
   '/',
-  requireRole('OWNER', 'MEMBER'),
+  requireRole('OWNER'),
   validateRequest({ body: createInvoiceSchema }),
   invoiceController.createInvoice
 );
 
-// 3. Get invoice PDF (OWNER, MEMBER, CLIENT) - Place before /:id parameter matching if needed or use specific route
+// 3. Get invoice PDF (OWNER, CLIENT) - Place before /:id parameter matching if needed or use specific route
 router.get(
   '/:id/pdf',
-  requireRole('OWNER', 'MEMBER', 'CLIENT'),
+  requireRole('OWNER', 'CLIENT'),
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.getInvoicePdf
 );
 
-// 4. Send invoice (OWNER, MEMBER)
+// 4. Send invoice (OWNER)
 router.post(
   '/:id/send',
-  requireRole('OWNER', 'MEMBER'),
+  requireRole('OWNER'),
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.sendInvoice
 );
 
-// 4b. Resend invoice email (OWNER, MEMBER)
+// 4b. Resend invoice email (OWNER)
 router.post(
   '/:id/resend',
-  requireRole('OWNER', 'MEMBER'),
+  requireRole('OWNER'),
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.resendInvoice
 );
@@ -65,26 +65,26 @@ router.post(
   invoiceController.cancelInvoice
 );
 
-// 6. Duplicate invoice (OWNER, MEMBER)
+// 6. Duplicate invoice (OWNER)
 router.post(
   '/:id/duplicate',
-  requireRole('OWNER', 'MEMBER'),
+  requireRole('OWNER'),
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.duplicateInvoice
 );
 
-// 7. Get single invoice details (OWNER, MEMBER, CLIENT)
+// 7. Get single invoice details (OWNER, CLIENT)
 router.get(
   '/:id',
-  requireRole('OWNER', 'MEMBER', 'CLIENT'),
+  requireRole('OWNER', 'CLIENT'),
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.getInvoiceById
 );
 
-// 8. Update invoice (OWNER, MEMBER) - DRAFT only
+// 8. Update invoice (OWNER) - DRAFT only
 router.patch(
   '/:id',
-  requireRole('OWNER', 'MEMBER'),
+  requireRole('OWNER'),
   validateRequest({ params: invoiceParamSchema, body: updateInvoiceSchema }),
   invoiceController.updateInvoice
 );

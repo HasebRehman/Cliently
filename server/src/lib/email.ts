@@ -307,6 +307,8 @@ export async function sendMeetingScheduledEmail({
   endTime: Date;
   joinUrl: string;
   icsContent: string;
+  calendarSynced?: boolean;
+  calendarEventUrl?: string;
 }): Promise<void> {
   const safeRecipient = escapeHtml(recipientName || 'there');
   const safeHost = escapeHtml(hostName || 'The Team');
@@ -362,14 +364,14 @@ export async function sendMeetingScheduledEmail({
 
             <div style="background-color: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 12px 16px; margin: 20px 0;">
               <p style="margin: 0 0 8px 0; font-size: 13px; color: #1e40af; font-weight: 600;">
-                📅 Calendar Invitation Synced:
+                📅 Add This Meeting to Your Calendar:
               </p>
               <p style="margin: 0; font-size: 12px; color: #3b82f6; line-height: 1.5;">
-                This meeting has been automatically created and synced to your Google Calendar.
+                Click the button below to open the meeting details in Google Calendar, then click Save to add it to your calendar.
               </p>
               <p style="margin: 10px 0 0 0;">
-                <a href="https://calendar.google.com/calendar/r" target="_blank" style="background-color: #2563eb; color: #ffffff; padding: 6px 14px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; display: inline-block;">
-                  📅 Open Google Calendar
+                <a href="${escapeHtml(googleCalendarUrl)}" target="_blank" style="background-color: #2563eb; color: #ffffff; padding: 6px 14px; border-radius: 6px; text-decoration: none; font-size: 12px; font-weight: 600; display: inline-block;">
+                  📅 Add to Google Calendar
                 </a>
               </p>
             </div>

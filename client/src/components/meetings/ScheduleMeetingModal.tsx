@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useToast } from '../../contexts/ToastContext.js';
 import { api } from '../../lib/apiClient.js';
 import { Meeting } from '../../types/meeting.js';
-import { ConnectGoogleCalendarModal } from './ConnectGoogleCalendarModal.js';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -96,12 +96,6 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
   const [teamMembers, setTeamMembers] = useState<MemberOption[]>([]);
   const [clients, setClients] = useState<ClientOption[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showConnectModal, setShowConnectModal] = useState(false);
-  const [googleStatus, setGoogleStatus] = useState<{
-    isConnected: boolean;
-    email?: string;
-  } | null>(null);
-
   // Custom Dropdown Open States
   const [isProjectOpen, setIsProjectOpen] = useState(false);
   const [isDurationOpen, setIsDurationOpen] = useState(false);
@@ -173,15 +167,12 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
       api.get<any>('/projects?status=ACTIVE'),
       api.get<any>('/members'),
       api.get<any>('/clients?status=ACTIVE'),
-      api.get<any>('/meetings/google/status').catch(() => null),
     ])
-      .then(([projRes, memRes, clientRes, gRes]) => {
+      .then(([projRes, memRes, clientRes]) => {
         const pList = Array.isArray(projRes) ? projRes : projRes?.data || [];
         const mList = Array.isArray(memRes) ? memRes : memRes?.data || [];
         const cList = Array.isArray(clientRes) ? clientRes : clientRes?.data || [];
-        const gData = gRes?.data || gRes;
 
-        if (gData) setGoogleStatus(gData);
 
         setProjects(pList.map((p: any) => ({ id: p.id, name: p.name })));
         if (pList.length > 0) setProjectId(pList[0].id);
@@ -267,19 +258,12 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
       attendeeClientIds: selectedClientIds,
     };
 
-    // If Google Calendar is not configured yet, save state and show configuration modal
-    if (!googleStatus?.isConnected) {
-      sessionStorage.setItem('cliently_pending_meeting', JSON.stringify(payload));
-      setShowConnectModal(true);
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const res = await api.post<any>('/meetings/schedule', payload);
       const meetingData = res?.data || res;
 
-      toastSuccess('Meeting scheduled! Google Calendar invites & confirmation emails dispatched.');
+      toastSuccess(meetingData.calendarSynced ? 'Meeting scheduled and added to Google Calendar.' : `Meeting saved. ${meetingData.calendarSyncError || 'Connect Google Calendar and sync the meeting.'}`);
       onClose();
       onMeetingScheduled(meetingData);
     } catch (err: any) {
@@ -288,6 +272,20 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -355,7 +353,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
     (c.company && c.company.toLowerCase().includes(clientSearch.toLowerCase()))
   );
 
-  return (
+  return createPortal(
     <>
       <div
         role="dialog"
@@ -365,7 +363,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] text-slate-800 animate-in zoom-in-95 duration-200">
+        <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-3rem)] text-slate-800 animate-in zoom-in-95 duration-200">
           {/* Top Header */}
           <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
@@ -377,7 +375,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                   Schedule Future Meeting
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Auto-syncs to Google Calendar & sends 1-hour automated reminders
+                  Schedule a Jitsi room with email invitations and reminders
                 </p>
               </div>
             </div>
@@ -392,8 +390,8 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-          <div className="p-6 space-y-4 overflow-y-auto no-scrollbar flex-1">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="p-6 space-y-4 overflow-y-auto min-h-0 flex-1">
             {/* Title */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -962,7 +960,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 <span>Automatic Calendar & Reminder Sync</span>
               </div>
               <ul className="text-[11px] text-slate-600 space-y-1 list-disc list-inside">
-                <li>Instantly creates event in Google Calendar and notifies all invited attendees.</li>
+                <li>Creates a Jitsi meeting and emails calendar invitations to attendees.</li>
                 <li>Automatically triggers a 1-hour advance reminder email to all attendees.</li>
                 <li>The "Join Meeting" button unlocks automatically at start time.</li>
               </ul>
@@ -1001,11 +999,6 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
       </div>
     </div>
 
-    {/* Google Calendar Authorization Configuration Modal */}
-    <ConnectGoogleCalendarModal
-      isOpen={showConnectModal}
-      onClose={() => setShowConnectModal(false)}
-    />
-  </>
+  </>, document.body
   );
 };

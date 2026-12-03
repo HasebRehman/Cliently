@@ -67,7 +67,7 @@ export const ConnectGoogleCalendarModal: React.FC<ConnectGoogleCalendarModalProp
                 Connect Google Calendar
               </h3>
               <p className="text-xs text-slate-400">
-                Required for 100% automated meeting sync
+                Calendar sync for your Jitsi meetings
               </p>
             </div>
           </div>
@@ -88,7 +88,7 @@ export const ConnectGoogleCalendarModal: React.FC<ConnectGoogleCalendarModalProp
               <Sparkles className="w-7 h-7" />
             </div>
             <h4 className="text-base font-bold text-slate-900">
-              Enable Auto-Sync for All Attendees
+              Enable Google Calendar Sync
             </h4>
             <p className="text-xs text-slate-600 leading-relaxed max-w-sm mx-auto">
               Connect your Google account <strong>once</strong>. Cliently will automatically add every scheduled meeting to your Google Calendar and dispatch native invites to all clients and team members.
@@ -99,7 +99,7 @@ export const ConnectGoogleCalendarModal: React.FC<ConnectGoogleCalendarModalProp
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2.5 text-xs">
             <div className="flex items-start gap-2.5 text-slate-700">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span><strong>Zero clicks for attendees:</strong> Events appear automatically on all clients' and members' calendars.</span>
+              <span><strong>Calendar invitations:</strong> Attendees may need to accept the invitation, depending on their Google Calendar settings.</span>
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
               <Users className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
@@ -107,7 +107,7 @@ export const ConnectGoogleCalendarModal: React.FC<ConnectGoogleCalendarModalProp
             </div>
             <div className="flex items-start gap-2.5 text-slate-700">
               <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <span><strong>One-time authorization:</strong> Set up once and all future meetings sync permanently in the background.</span>
+              <span><strong>One-time authorization:</strong> Set up once and all future meetings sync while your Google connection remains active.</span>
             </div>
           </div>
 

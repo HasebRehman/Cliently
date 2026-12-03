@@ -200,7 +200,7 @@ export async function apiRequest<T = any>(endpoint: string, options: RequestOpti
  * Downloads a binary file (e.g. invoice PDF) securely via authenticated fetch.
  * Converts to blob, triggers download, and immediately revokes the object URL.
  */
-export async function downloadAuthenticatedFile(endpoint: string, filename: string): Promise<void> {
+export async function fetchAuthenticatedFile(endpoint: string): Promise<Blob> {
   const url = resolveApiUrl(endpoint);
 
   const headers: Record<string, string> = {};
@@ -241,7 +241,11 @@ export async function downloadAuthenticatedFile(endpoint: string, filename: stri
     throw new ApiError(errMsg, response.status, 'DOWNLOAD_FAILED');
   }
 
-  const blob = await response.blob();
+  return response.blob();
+}
+
+export async function downloadAuthenticatedFile(endpoint: string, filename: string): Promise<void> {
+  const blob = await fetchAuthenticatedFile(endpoint);
   const objectUrl = window.URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
@@ -252,6 +256,26 @@ export async function downloadAuthenticatedFile(endpoint: string, filename: stri
   // Cleanup: remove anchor and revoke object URL
   document.body.removeChild(anchor);
   window.URL.revokeObjectURL(objectUrl);
+}
+
+export async function viewAuthenticatedPdf(endpoint: string): Promise<void> {
+  // Open during the click so browsers do not treat the async result as a popup.
+  const viewer = window.open('', '_blank');
+  if (!viewer) throw new Error('Please allow popups to view the invoice PDF.');
+  viewer.opener = null;
+  viewer.document.title = 'Loading invoice PDF';
+  try {
+    const data = await fetchAuthenticatedFile(endpoint);
+    if (viewer.closed) return;
+    const url = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+    viewer.location.replace(url);
+    const cleanup = window.setInterval(() => {
+      if (viewer.closed) { URL.revokeObjectURL(url); window.clearInterval(cleanup); }
+    }, 1000);
+  } catch (error) {
+    viewer.close();
+    throw error;
+  }
 }
 
 export const api = {
@@ -274,4 +298,5 @@ export const api = {
     apiRequest<T>(url, { ...options, method: 'DELETE' }),
 
   downloadPdf: downloadAuthenticatedFile,
+  viewPdf: viewAuthenticatedPdf,
 };

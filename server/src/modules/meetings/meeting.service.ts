@@ -4,7 +4,7 @@ import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { TenantContext } from '../../types/express.js';
 import { realtimeChat } from '../../lib/ws.js';
-import { generateJaasToken } from '../../utils/jaasToken.js';
+import { generateJaasToken, requireJaasConfiguration } from '../../utils/jaasToken.js';
 import { generateMeetingIcs } from '../../utils/calendarIcs.js';
 import { sendMeetingScheduledEmail } from '../../lib/email.js';
 import { meetingScheduler } from '../../lib/meetingScheduler.js';
@@ -134,8 +134,8 @@ export class MeetingService {
       id: m.id,
       title: m.title,
       type: m.type,
-      provider: m.provider || 'google_meet',
-      meetLink: m.meetLink || 'https://meet.google.com/new',
+      provider: 'jitsi',
+      meetLink: `${env.CLIENT_URL}/meetings?join=${m.id}`,
       googleEventId: m.googleEventId,
       status: m.status,
       roomName: m.roomName,
@@ -178,6 +178,7 @@ export class MeetingService {
     if (ctx.role === 'CLIENT') {
       throw new AppError('Clients are not permitted to start instant meetings.', 403, 'FORBIDDEN');
     }
+    requireJaasConfiguration();
 
     let resolvedProjectId: string | undefined;
     let input: CreateInstantMeetingBodyInput = {};
@@ -369,8 +370,8 @@ export class MeetingService {
           projectId: project.id,
           title: meetingTitle,
           type: 'instant',
-          provider: 'google_meet',
-          meetLink: 'https://meet.google.com/new',
+          provider: 'jitsi',
+          meetLink: null,
           roomName,
           status: 'live',
           startTime: now,
@@ -463,7 +464,7 @@ export class MeetingService {
       };
     });
 
-    // 7. Broadcast meeting message over WebSocket
+    // Keep the meeting metadata for the meeting response, without publishing it to chat.
     const formattedMessage = {
       id: meeting.chatMessage.id,
       roomId: meeting.chatRoom.id,
@@ -488,45 +489,6 @@ export class MeetingService {
       readBy: [],
     };
 
-    realtimeChat.broadcastToRoom(meeting.chatRoom.id, {
-      type: 'NEW_MESSAGE',
-      roomId: meeting.chatRoom.id,
-      message: formattedMessage,
-    });
-
-    // Generate Google Meet event & link via Google Calendar
-    let googleMeetLink: string | undefined;
-    try {
-      const calRes = await googleCalendarService.createCalendarEvent({
-        userId: ctx.userId,
-        organizationId: ctx.organizationId,
-        meetingId: meeting.meeting.id,
-        title: meeting.meeting.title,
-        description: `Cliently Instant Meeting for ${project.name}\nHost: ${currentUser.firstName} ${currentUser.lastName}`,
-        startTime: now,
-        endTime: new Date(now.getTime() + 60 * 60 * 1000), // 1 hour
-        meetingUrl: `http://localhost:5173/meetings?join=${meeting.meeting.id}`,
-        attendees: Array.from(attendeeMap.values()).map((a) => ({ email: a.email })),
-      });
-      if (calRes?.hangoutLink) {
-        googleMeetLink = calRes.hangoutLink;
-        await prisma.meeting.update({
-          where: { id: meeting.meeting.id },
-          data: {
-            meetLink: googleMeetLink,
-            googleEventId: calRes.googleEventId,
-            provider: 'google_meet',
-          },
-        }).catch(() => {});
-      }
-    } catch (e) {
-      console.warn('Instant meeting Google Calendar sync error:', e);
-    }
-
-    if (!googleMeetLink) {
-      googleMeetLink = 'https://meet.google.com/new';
-    }
-
     // Generate JaaS token for fallback
     const jaasData = generateJaasToken({
       roomName: meeting.meeting.roomName,
@@ -540,6 +502,7 @@ export class MeetingService {
       },
     });
 
+    if (!jaasData.token) throw new AppError('Unable to authenticate with the meeting provider. Check the configured JaaS API key.', 503, 'MEETING_PROVIDER_AUTH_FAILED');
     return {
       meeting: {
         id: meeting.meeting.id,
@@ -547,9 +510,9 @@ export class MeetingService {
         projectId: meeting.meeting.projectId,
         title: meeting.meeting.title,
         type: meeting.meeting.type,
-        provider: 'google_meet',
+        provider: 'jitsi',
         roomName: meeting.meeting.roomName,
-        meetLink: googleMeetLink,
+        meetLink: `${env.CLIENT_URL}/meetings?join=${meeting.meeting.id}`,
         status: meeting.meeting.status,
         startTime: meeting.meeting.startTime,
         createdById: meeting.meeting.createdById,
@@ -574,6 +537,7 @@ export class MeetingService {
     if (ctx.role === 'CLIENT') {
       throw new AppError('Clients are not permitted to schedule meetings.', 403, 'FORBIDDEN');
     }
+    requireJaasConfiguration();
 
     const startTime = new Date(input.startTime);
     if (isNaN(startTime.getTime())) {
@@ -770,8 +734,8 @@ export class MeetingService {
           projectId: project.id,
           title: meetingTitle,
           type: 'scheduled',
-          provider: 'google_meet',
-          meetLink: 'https://meet.google.com/new',
+          provider: 'jitsi',
+          meetLink: null,
           roomName,
           status: 'scheduled',
           startTime,
@@ -794,6 +758,18 @@ export class MeetingService {
     });
 
     const joinUrl = `${env.CLIENT_URL}/meetings?join=${meeting.id}`;
+
+    let calendarSynced = false;
+    let calendarEventUrl: string | undefined;
+    let calendarSyncError: string | undefined;
+    try {
+      const sync = await this.syncMeetingCalendar(ctx, meeting.id);
+      calendarSynced = true;
+      calendarEventUrl = sync.htmlLink;
+    } catch (error) {
+      calendarSyncError = error instanceof Error ? error.message : 'Calendar sync failed.';
+      console.warn('Meeting saved; calendar sync failed:', error instanceof AppError ? error.code : 'CALENDAR_SYNC_FAILED');
+    }
 
     // 6. Generate RFC 5545 .ics content and send instant confirmation emails to all attendees
     const attendeesList = Array.from(attendeeMap.values());
@@ -821,37 +797,12 @@ export class MeetingService {
         endTime: meeting.endTime || endTime,
         joinUrl,
         icsContent,
+        calendarSynced,
+        calendarEventUrl,
       }).catch((err) => {
         console.warn(`Failed to send schedule email to ${attendee.email}:`, err);
       });
     }
-
-    // 6b. Automatically sync to Google Calendar via Google Calendar API (Organization or Host connection)
-    googleCalendarService
-      .createCalendarEvent({
-        userId: ctx.userId,
-        organizationId: ctx.organizationId,
-        meetingId: meeting.id,
-        title: meeting.title,
-        description: `Cliently Video Conference for ${project.name}\nJoin Link: ${joinUrl}\nHost: ${hostName}`,
-        startTime: meeting.startTime,
-        endTime: meeting.endTime || endTime,
-        meetingUrl: joinUrl,
-        attendees: attendeesList.map((a) => ({ email: a.email, name: a.name })),
-      })
-      .then(async (calRes) => {
-        if (calRes?.googleEventId) {
-          const updateData: any = { googleEventId: calRes.googleEventId };
-          if (calRes.hangoutLink) {
-            updateData.meetLink = calRes.hangoutLink;
-          }
-          await prisma.meeting.update({
-            where: { id: meeting.id },
-            data: updateData,
-          }).catch(() => {});
-        }
-      })
-      .catch((err) => console.warn('Google Calendar sync error:', err));
 
     // 7. Schedule 1-hour automated reminder
     meetingScheduler.scheduleMeetingReminder({
@@ -862,14 +813,16 @@ export class MeetingService {
     });
 
     return {
+      calendarSynced,
+      calendarSyncError,
       id: meeting.id,
       companyId: meeting.companyId,
       projectId: meeting.projectId,
       projectName: project.name,
       title: meeting.title,
       type: meeting.type,
-      provider: 'google_meet',
-      meetLink: meeting.meetLink || 'https://meet.google.com/new',
+      provider: 'jitsi',
+      meetLink: `${env.CLIENT_URL}/meetings?join=${meeting.id}`,
       status: meeting.status,
       roomName: meeting.roomName,
       startTime: meeting.startTime,
@@ -887,6 +840,25 @@ export class MeetingService {
   }
 
 
+  async syncMeetingCalendar(ctx: TenantContext, meetingId: string) {
+    const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, companyId: ctx.organizationId }, include: { attendees: true } });
+    if (!meeting) throw new AppError('Meeting not found.', 404, 'MEETING_NOT_FOUND');
+    if (ctx.role !== 'OWNER' && meeting.createdById !== ctx.userId) throw new AppError('Only the host or owner can sync this meeting.', 403, 'FORBIDDEN');
+    if (meeting.googleEventId) return { googleEventId: meeting.googleEventId, calendarSynced: true, htmlLink: undefined as string | undefined };
+    const connection = await googleCalendarService.getStatus(meeting.createdById, ctx.organizationId);
+    if (!connection.isConnected) throw new AppError('Connect Google Calendar before syncing the meeting.', 409, 'CALENDAR_NOT_CONNECTED');
+    const result = await googleCalendarService.createCalendarEvent({
+      userId: meeting.createdById, organizationId: ctx.organizationId, meetingId: meeting.id,
+      title: meeting.title, startTime: meeting.startTime,
+      endTime: meeting.endTime || new Date(new Date(meeting.startTime).getTime() + 3600000),
+      meetingUrl: `${env.CLIENT_URL}/meetings?join=${meeting.id}`,
+      attendees: meeting.attendees.filter((attendee) => attendee.email).map((attendee) => ({ email: attendee.email })),
+    });
+    if (!result?.googleEventId) throw new AppError('Google Calendar sync failed. Reconnect and try again.', 502, 'CALENDAR_SYNC_FAILED');
+    await prisma.meeting.update({ where: { id: meeting.id }, data: { googleEventId: result.googleEventId } });
+    return { googleEventId: result.googleEventId, calendarSynced: true, htmlLink: result.htmlLink };
+  }
+
   /**
    * 2. Get single meeting details & fresh JaaS JWT
    * - Strictly verifies tenant isolation and user authorization (host, attendee, or project team)
@@ -894,6 +866,7 @@ export class MeetingService {
    * - Signs RS256 JWT for the authenticated user
    */
   async getMeetingById(ctx: TenantContext, meetingId: string) {
+    requireJaasConfiguration();
     const meeting = await prisma.meeting.findFirst({
       where: {
         id: meetingId,
@@ -1038,6 +1011,7 @@ export class MeetingService {
       },
     });
 
+    if (!jaasData.token) throw new AppError('Unable to authenticate with the meeting provider. Check the configured JaaS API key.', 503, 'MEETING_PROVIDER_AUTH_FAILED');
     return {
       id: meeting.id,
       companyId: meeting.companyId,
@@ -1045,8 +1019,8 @@ export class MeetingService {
       projectName: meeting.project.name,
       title: meeting.title,
       type: meeting.type,
-      provider: meeting.provider || 'google_meet',
-      meetLink: meeting.meetLink || 'https://meet.google.com/new',
+      provider: 'jitsi',
+      meetLink: `${env.CLIENT_URL}/meetings?join=${meeting.id}`,
       status: currentStatus,
       roomName: meeting.roomName, // Returned only to authorized users
       appId: jaasData.appId,

@@ -302,6 +302,9 @@ export class InvoiceService {
 
     return {
       id: invoice.id,
+      organizationId: invoice.organizationId,
+      clientId: invoice.clientId,
+      projectId: invoice.projectId,
       number: invoice.number,
       status: invoice.status,
       subtotal: Number(invoice.subtotal),

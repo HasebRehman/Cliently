@@ -77,14 +77,12 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
         meeting: { id: string; title: string; roomName: string; meetLink?: string };
       }>('/meetings/instant', payload);
 
-      const targetMeetUrl = res?.meeting?.meetLink || 'https://meet.google.com/new';
-      toastSuccess('Instant meeting created! Launching Google Meet...');
+      toastSuccess('Instant meeting created! Opening Jitsi room...');
       onClose();
 
-      window.open(targetMeetUrl, '_blank', 'noopener,noreferrer');
 
       if (res?.meeting?.id) {
-        onMeetingStarted(res.meeting.id, targetMeetUrl);
+        onMeetingStarted(res.meeting.id);
       }
     } catch (err: any) {
       toastError(err.message || 'Failed to create instant meeting.');

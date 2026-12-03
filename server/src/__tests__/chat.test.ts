@@ -59,6 +59,19 @@ describe('Chat Module - Strict Role Permissions, Group Rooms, and Read Receipts'
     vi.clearAllMocks();
   });
 
+  it('excludes meeting records when selecting conversation previews', async () => {
+    vi.mocked(prisma.chatRoom.findMany).mockResolvedValueOnce([]);
+    await chatService.listRooms(ownerCtx);
+    expect(prisma.chatRoom.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({
+        messages: expect.objectContaining({
+          where: { type: { not: 'meeting' }, meetingId: null },
+          take: 1,
+        }),
+      }),
+    }));
+  });
+
   describe('Eligible Contacts Filter', () => {
     it('returns everyone for OWNER (members and clients)', async () => {
       vi.mocked(prisma.membership.findMany).mockResolvedValueOnce([
@@ -368,6 +381,12 @@ describe('Chat Module - Strict Role Permissions, Group Rooms, and Read Receipts'
 
       const unreadResult = await chatService.getMessages(ownerCtx, 'room-1', { limit: 50 });
       expect(unreadResult.messages[0].isRead).toBe(false); // Double grey tick
+      expect(prisma.chatMessage.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          roomId: 'room-1', type: { not: 'meeting' }, meetingId: null,
+        }),
+        take: 50,
+      }));
 
       // Now with client's read receipt
       vi.mocked(prisma.chatParticipant.findUnique).mockResolvedValueOnce({

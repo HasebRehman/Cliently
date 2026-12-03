@@ -5,6 +5,7 @@ import { AuthProvider } from './contexts/AuthContext.js';
 import { ToastProvider } from './contexts/ToastContext.js';
 import { ChatProvider } from './contexts/ChatContext.js';
 import { AppLayout } from './components/layout/AppLayout.js';
+import { RoleGuard } from './components/layout/RoleGuard.js';
 import { ProtectedRoute } from './components/layout/ProtectedRoute.js';
 
 // Auth Pages
@@ -75,10 +76,10 @@ export function App() {
                 <Route path="tasks" element={<TasksPage />} />
 
                 {/* Invoices */}
-                <Route path="invoices" element={<InvoiceListPage />} />
-                <Route path="invoices/new" element={<InvoiceFormPage />} />
-                <Route path="invoices/:id" element={<InvoiceDetailPage />} />
-                <Route path="invoices/:id/edit" element={<InvoiceFormPage />} />
+                <Route path="invoices" element={<RoleGuard allowedRoles={['OWNER', 'CLIENT']}><InvoiceListPage /></RoleGuard>} />
+                <Route path="invoices/new" element={<RoleGuard allowedRoles={['OWNER']}><InvoiceFormPage /></RoleGuard>} />
+                <Route path="invoices/:id" element={<RoleGuard allowedRoles={['OWNER', 'CLIENT']}><InvoiceDetailPage /></RoleGuard>} />
+                <Route path="invoices/:id/edit" element={<RoleGuard allowedRoles={['OWNER']}><InvoiceFormPage /></RoleGuard>} />
 
                 {/* Meetings */}
                 <Route path="meetings" element={<MeetingsPage />} />

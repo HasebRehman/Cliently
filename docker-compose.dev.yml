@@ -50,6 +50,8 @@ services:
       - "127.0.0.1:5000:5000"
     environment:
       NODE_ENV: development
+      CHOKIDAR_USEPOLLING: "true"
+      CHOKIDAR_INTERVAL: "500"
       PORT: 5000
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/cliently_dev?schema=public
       REDIS_HOST: redis

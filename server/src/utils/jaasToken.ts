@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { AppError } from '../middlewares/errorHandler.js';
 import { env } from '../config/env.js';
 
 export interface JaasUserPayload {
@@ -13,6 +14,14 @@ export interface JaasUserPayload {
 export interface GenerateJaasTokenOptions {
   roomName: string;
   user: JaasUserPayload;
+}
+
+export function requireJaasConfiguration(): void {
+  const appId = env.JAAS_APP_ID?.trim();
+  const keyId = env.JAAS_KEY_ID?.trim() || appId?.split('/')[1];
+  if (!appId || !keyId || !env.JAAS_PRIVATE_KEY?.trim()) {
+    throw new AppError('Video meetings are not configured. The owner must configure JaaS on the backend.', 503, 'MEETING_PROVIDER_NOT_CONFIGURED');
+  }
 }
 
 /**
@@ -51,7 +60,7 @@ export function generateJaasToken(options: GenerateJaasTokenOptions): {
   let kid = rawKeyId;
   if (!kid || kid.includes('BEGIN PUBLIC KEY') || kid.includes('BEGIN RSA PUBLIC KEY')) {
     // If rawKeyId was mistakenly set to public key PEM, use keySuffix from appId or known key ID
-    kid = keySuffix ? `${cleanAppId}/${keySuffix}` : `${cleanAppId}/1cf39b`;
+    kid = keySuffix ? `${cleanAppId}/${keySuffix}` : '';
   } else if (!kid.includes('/') && cleanAppId) {
     kid = `${cleanAppId}/${kid}`;
   }
@@ -73,16 +82,16 @@ export function generateJaasToken(options: GenerateJaasTokenOptions): {
     aud: 'jitsi',
     iss: 'chat',
     sub: cleanAppId,
-    room: '*', // Wildcard matches any room under this tenant
-    exp: Math.max(now + 86400 * 365, 2082758400), // Valid far into future
-    nbf: 1672531199, // Jan 1, 2023 (prevents future clock skew issues)
+    room: roomName,
+    exp: now + 4 * 60 * 60,
+    nbf: now - 60,
     context: {
       user: {
         id: user.id,
         name: displayName,
         email: user.email,
         ...(user.avatarUrl ? { avatar: user.avatarUrl } : {}),
-        moderator: 'true',
+        moderator: user.isHost ? 'true' : 'false',
       },
       features: {
         livestreaming: true,

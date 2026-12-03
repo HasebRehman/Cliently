@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext.js';
-import { useToast } from '../../contexts/ToastContext.js';
 import { api } from '../../lib/apiClient.js';
 import { Meeting } from '../../types/meeting.js';
 import { StartInstantMeetingModal } from '../../components/meetings/StartInstantMeetingModal.js';
 import { ScheduleMeetingModal } from '../../components/meetings/ScheduleMeetingModal.js';
+import { useToast } from '../../contexts/ToastContext.js';
 import { ConnectGoogleCalendarModal } from '../../components/meetings/ConnectGoogleCalendarModal.js';
+import { JitsiMeetingModal } from '../../components/meetings/JitsiMeetingModal.js';
 import {
   Video,
   Radio,
@@ -16,7 +17,6 @@ import {
   CheckCircle2,
   Calendar,
   Loader2,
-  ExternalLink,
   Lock,
   ClockAlert,
 } from 'lucide-react';
@@ -24,8 +24,24 @@ import { Pagination } from '../../components/ui/Pagination.js';
 import { cn } from '../../lib/utils.js';
 
 export const MeetingsPage: React.FC = () => {
-  const { currentRole } = useAuth();
-  const { success: toastSuccess, error: toastError } = useToast();
+  const { currentRole, user } = useAuth();
+  const { success, error } = useToast();
+  const [showCalendarConnect, setShowCalendarConnect] = useState(false);
+  const [calendarConnected, setCalendarConnected] = useState(false);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const refreshCalendar = useCallback(async () => {
+    if (currentRole === 'CLIENT') return;
+    try { const result = await api.get<{ isConnected: boolean }>('/meetings/google/status'); setCalendarConnected(Boolean(result.isConnected)); } catch { setCalendarConnected(false); }
+  }, [currentRole]);
+  useEffect(() => { refreshCalendar(); }, [refreshCalendar]);
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('code');
+    if (!code) return;
+    window.history.replaceState({}, document.title, window.location.pathname);
+    api.post('/meetings/google/callback', { code, redirectUri: `${window.location.origin}/meetings` })
+      .then(() => { success('Google Calendar connected. Future meetings will sync automatically.'); refreshCalendar(); })
+      .catch((err) => error(err.message || 'Unable to connect Google Calendar.'));
+  }, [success, error, refreshCalendar]);
 
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -36,23 +52,8 @@ export const MeetingsPage: React.FC = () => {
 
   const [showStartModal, setShowStartModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
-  const [showConnectGoogleModal, setShowConnectGoogleModal] = useState(false);
-  const [googleStatus, setGoogleStatus] = useState<{ isConnected: boolean; email: string | null } | null>(null);
+  const [activeMeetingId, setActiveMeetingId] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
-
-  const fetchGoogleStatus = useCallback(async () => {
-    try {
-      const res = await api.get<any>('/meetings/google/status');
-      const data = res?.data || res;
-      setGoogleStatus(data);
-    } catch {
-      // non-fatal
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchGoogleStatus();
-  }, [fetchGoogleStatus]);
 
   // Update clock every 10 seconds for real-time join button unlocking & expiration
   useEffect(() => {
@@ -79,68 +80,13 @@ export const MeetingsPage: React.FC = () => {
     fetchMeetings();
   }, [fetchMeetings]);
 
-  // Handle Google OAuth callback (?code=...)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    if (code) {
-      const redirectUri = `${window.location.origin}/meetings`;
-      api.post('/meetings/google/callback', { code, redirectUri })
-        .then(async () => {
-          toastSuccess('Google Calendar connected successfully!');
-          fetchGoogleStatus();
-
-          // Check if there was a pending meeting saved prior to OAuth
-          const pendingRaw = sessionStorage.getItem('cliently_pending_meeting');
-          if (pendingRaw) {
-            try {
-              const pendingMeeting = JSON.parse(pendingRaw);
-              sessionStorage.removeItem('cliently_pending_meeting');
-              await api.post('/meetings/schedule', pendingMeeting);
-              toastSuccess('Meeting scheduled successfully! Google Calendar invites dispatched.');
-              fetchMeetings();
-              return;
-            } catch (err: any) {
-              console.error('Failed to auto-schedule pending meeting after OAuth:', err);
-              toastError(err?.message || 'Failed to auto-schedule meeting after connecting.');
-            }
-          }
-          setShowScheduleModal(true);
-        })
-        .catch((err: any) => {
-          toastError(err?.message || 'Failed to complete Google Calendar authorization.');
-        })
-        .finally(() => {
-          window.history.replaceState({}, document.title, window.location.pathname);
-        });
-    }
-  }, [fetchMeetings, fetchGoogleStatus, toastSuccess, toastError]);
-
-  const handleJoinMeeting = (meetingId: string) => {
-    const meeting = meetings.find((m) => m.id === meetingId);
-    const targetUrl = meeting?.meetLink || 'https://meet.google.com/new';
-    window.open(targetUrl, '_blank', 'noopener,noreferrer');
-  };
-
-  const getGoogleCalendarUrl = (meeting: Meeting) => {
-    if (meeting.meetLink && meeting.meetLink.includes('meet.google.com')) {
-      return meeting.meetLink;
-    }
-    return 'https://calendar.google.com/calendar/r';
-  };
-
-  // Check if there is a query param to auto-join meeting (?join=id)
+  const handleJoinMeeting = (meetingId: string) => setActiveMeetingId(meetingId);
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const joinId = params.get('join');
     if (joinId) {
+      setActiveMeetingId(joinId);
       window.history.replaceState({}, document.title, window.location.pathname);
-      api.get<Meeting>(`/meetings/${joinId}`).then((m) => {
-        const url = m.meetLink || 'https://meet.google.com/new';
-        window.open(url, '_blank', 'noopener,noreferrer');
-      }).catch(() => {
-        window.open('https://meet.google.com/new', '_blank', 'noopener,noreferrer');
-      });
     }
   }, []);
 
@@ -203,31 +149,12 @@ export const MeetingsPage: React.FC = () => {
               Meetings
             </h1>
             <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
-              Launch instant video rooms, schedule upcoming meetings, and auto-sync with Google Calendar.
+              Start a Jitsi video meeting or schedule a room with email invitations and reminders.
             </p>
           </div>
 
           {currentRole !== 'CLIENT' && (
             <div className="flex items-center gap-3 flex-wrap">
-              {googleStatus?.isConnected ? (
-                <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-semibold shadow-xs">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                  <span>Google Calendar Connected</span>
-                  {googleStatus.email && (
-                    <span className="text-emerald-400/80 font-normal">({googleStatus.email})</span>
-                  )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setShowConnectGoogleModal(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs border border-amber-500/40 shadow-sm transition cursor-pointer font-heading"
-                >
-                  <Calendar className="w-4 h-4 text-amber-400" />
-                  <span>Connect Google Calendar</span>
-                </button>
-              )}
-
               <button
                 type="button"
                 onClick={() => setShowScheduleModal(true)}
@@ -482,18 +409,15 @@ export const MeetingsPage: React.FC = () => {
 
                       {/* Actions */}
                       <div className="col-span-1 flex items-center justify-end gap-1.5 w-full md:w-auto">
-                        {isScheduled && (
-                          <a
-                            href={getGoogleCalendarUrl(meeting)}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="p-1.5 rounded-lg text-blue-600 hover:text-blue-700 hover:bg-blue-50 transition border border-transparent hover:border-blue-200"
-                            title="View in Google Calendar"
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </a>
+                        {currentRole !== 'CLIENT' && (currentRole === 'OWNER' || meeting.createdById === user?.id) && isScheduled && !(meeting as any).googleEventId && (
+                          <button type="button" title="Sync to Google Calendar" aria-label={`Sync ${meeting.title} to Google Calendar`} disabled={syncingId === meeting.id} className="p-1.5 text-blue-600 rounded-lg hover:bg-blue-50" onClick={async () => {
+                            if (!calendarConnected) { setShowCalendarConnect(true); return; }
+                            setSyncingId(meeting.id);
+                            try { await api.post(`/meetings/${meeting.id}/calendar-sync`); success('Meeting added to Google Calendar.'); await fetchMeetings(); }
+                            catch (err: any) { error(err.message || 'Calendar sync failed.'); if (err.code === 'CALENDAR_REAUTH_REQUIRED' || err.code === 'CALENDAR_NOT_CONNECTED') { setCalendarConnected(false); setShowCalendarConnect(true); } }
+                            finally { setSyncingId(null); }
+                          }}><Calendar className="w-4 h-4" /></button>
                         )}
-
                         {isJoinWindow ? (
                           <button
                             type="button"
@@ -537,11 +461,9 @@ export const MeetingsPage: React.FC = () => {
       <StartInstantMeetingModal
         isOpen={showStartModal}
         onClose={() => setShowStartModal(false)}
-        onMeetingStarted={(_newMeetingId, meetLink) => {
+        onMeetingStarted={(meetingId) => {
           fetchMeetings();
-          if (meetLink) {
-            window.open(meetLink, '_blank', 'noopener,noreferrer');
-          }
+          setActiveMeetingId(meetingId);
         }}
       />
 
@@ -554,14 +476,8 @@ export const MeetingsPage: React.FC = () => {
         }}
       />
 
-      {/* Connect Google Calendar Modal */}
-      <ConnectGoogleCalendarModal
-        isOpen={showConnectGoogleModal}
-        onClose={() => {
-          setShowConnectGoogleModal(false);
-          fetchGoogleStatus();
-        }}
-      />
+      <ConnectGoogleCalendarModal isOpen={showCalendarConnect} onClose={() => { setShowCalendarConnect(false); refreshCalendar(); }} />
+      {activeMeetingId && <JitsiMeetingModal meetingId={activeMeetingId} isOpen onClose={() => { setActiveMeetingId(null); fetchMeetings(); }} onMeetingEnded={fetchMeetings} />}
     </div>
   );
 };

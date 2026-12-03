@@ -135,9 +135,7 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
         .font('Helvetica')
         .fillColor('#64748B')
         .text(`Issue Date: ${formatDate(data.issueDate)}`, 350, metaTop + 15)
-        .text(`Due Date: ${formatDate(data.dueDate)}`, 350, metaTop + 30)
-        .text(`Status: ${data.status.toUpperCase()}`, 350, metaTop + 45)
-        .text(`Currency: ${data.currency.toUpperCase()}`, 350, metaTop + 60);
+        .text(`Due Date: ${formatDate(data.dueDate)}`, 350, metaTop + 30);
 
       // Items Table Header
       let tableTop = 220;

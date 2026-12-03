@@ -67,6 +67,11 @@ export class MeetingController {
     }
   }
 
+  async syncMeetingCalendar(req: Request, res: Response, next: NextFunction) {
+    try { res.json({ success: true, data: await meetingService.syncMeetingCalendar(req.ctx!, req.params.id) }); }
+    catch (error) { next(error); }
+  }
+
   async getGoogleAuthUrl(req: Request, res: Response, next: NextFunction) {
     try {
       const redirectUri = (req.query.redirectUri as string) || undefined;

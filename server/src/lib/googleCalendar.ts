@@ -1,3 +1,5 @@
+import { AppError } from '../middlewares/errorHandler.js';
+import crypto from 'crypto';
 import { google } from 'googleapis';
 import { env } from '../config/env.js';
 import { prisma } from './prisma.js';
@@ -187,6 +189,7 @@ export class GoogleCalendarService {
     meetingUrl: string;
     attendees: Array<{ email: string; name?: string }>;
   }): Promise<{ googleEventId?: string; htmlLink?: string; hangoutLink?: string } | null> {
+    let attemptedRefreshToken: string | null = null;
     try {
       const { userId, organizationId, title, description, startTime, endTime, meetingUrl, attendees } = options;
 
@@ -238,6 +241,7 @@ export class GoogleCalendarService {
 
       if (tokens && (tokens.refreshToken || tokens.accessToken)) {
         isOAuth = true;
+        attemptedRefreshToken = tokens.refreshToken;
         const oauth2Client = getGoogleOAuthClient();
         oauth2Client.setCredentials({
           access_token: tokens.accessToken || undefined,
@@ -310,22 +314,19 @@ export class GoogleCalendarService {
         const res = await calendar.events.insert({
           calendarId: 'primary',
           sendUpdates: 'all', // Dispatches invites to all attendees automatically
-          conferenceDataVersion: 1, // Requests Google to auto-generate a real Google Meet room
           requestBody: {
             ...baseEventBody,
-            conferenceData: {
-              createRequest: {
-                requestId: `cliently-meet-${Date.now()}-${Math.random().toString(36).substring(7)}`,
-                conferenceSolutionKey: {
-                  type: 'hangoutsMeet',
-                },
-              },
-            },
+            id: crypto.createHash('sha256').update(options.meetingId).digest('hex'),
             attendees: attendees.map((a) => ({
               email: a.email,
               displayName: a.name || a.email,
             })),
           },
+        }).catch(async (error: any) => {
+          if (error?.code === 409 || error?.response?.status === 409) {
+            return calendar.events.get({ calendarId: 'primary', eventId: crypto.createHash('sha256').update(options.meetingId).digest('hex') });
+          }
+          throw error;
         });
 
         console.log(`✅ [OAuth] Google Calendar event created: ${res.data.id} (HTML: ${res.data.htmlLink}, Meet: ${res.data.hangoutLink})`);
@@ -381,6 +382,16 @@ export class GoogleCalendarService {
 
       return null;
     } catch (err: any) {
+      if (err?.response?.data?.error === 'invalid_grant' || err?.message === 'invalid_grant') {
+        if (attemptedRefreshToken) {
+          const data = { googleAccessToken: null, googleRefreshToken: null, googleTokenExpiry: null, googleEmail: null };
+          await Promise.all([
+            prisma.user.updateMany({ where: { id: options.userId, googleRefreshToken: attemptedRefreshToken }, data }),
+            ...(options.organizationId ? [prisma.organization.updateMany({ where: { id: options.organizationId, googleRefreshToken: attemptedRefreshToken }, data })] : []),
+          ]);
+        }
+        throw new AppError('Google Calendar authorization expired or was revoked. Reconnect Google Calendar, then sync this meeting again.', 409, 'CALENDAR_REAUTH_REQUIRED');
+      }
       console.warn('⚠️ Google Calendar API event creation failed:', err?.message || err);
       return null;
     }

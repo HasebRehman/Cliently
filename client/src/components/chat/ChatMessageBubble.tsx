@@ -62,21 +62,21 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
     return (
       <div
         className={cn(
-          'flex gap-2.5 max-w-[85%] sm:max-w-[75%] md:max-w-[65%] animate-in fade-in slide-in-from-bottom-1 duration-150 relative',
+          'flex gap-2.5 max-w-[85%] sm:max-w-[75%] md:max-w-[78%] xl:max-w-[70%] animate-in fade-in slide-in-from-bottom-1 duration-150 relative',
           isSender ? 'ml-auto flex-row-reverse' : 'mr-auto flex-row'
         )}
       >
         {!isSender && (
-          <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex-shrink-0 flex items-center justify-center text-slate-300 mt-1 overflow-hidden shadow-sm">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex-shrink-0 flex items-center justify-center text-indigo-600 mt-1 overflow-hidden shadow-sm">
             {message.senderAvatar ? (
               <img src={message.senderAvatar} alt={message.senderName} className="w-full h-full object-cover" />
             ) : (
-              <User className="w-4 h-4 text-slate-300" />
+              <User className="w-4 h-4 text-indigo-600" />
             )}
           </div>
         )}
 
-        <div className="flex flex-col">
+        <div className="flex flex-col min-w-0">
           {!isSender && isGroup && (
             <span className="text-[11px] font-bold text-slate-400 mb-1 ml-1">
               {message.senderName}
@@ -87,8 +87,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
             className={cn(
               'rounded-2xl px-3.5 py-2 shadow-sm relative text-xs flex items-center gap-2 italic select-none',
               isSender
-                ? 'bg-blue-950/60 border border-blue-800/80 text-blue-300 rounded-br-xs'
-                : 'bg-slate-900 border border-slate-800 text-slate-400 rounded-bl-xs'
+                ? 'bg-indigo-50 border border-indigo-100 text-slate-500 rounded-br-sm'
+                : 'bg-white border border-slate-200 text-slate-500 rounded-bl-sm'
             )}
           >
             <CircleSlash className="w-3.5 h-3.5 flex-shrink-0 text-slate-500" />
@@ -106,17 +106,17 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
     <>
       <div
         className={cn(
-          'flex gap-2.5 max-w-[85%] sm:max-w-[75%] md:max-w-[65%] animate-in fade-in slide-in-from-bottom-1 duration-150 group relative',
+          'flex gap-2.5 max-w-[85%] sm:max-w-[75%] md:max-w-[78%] xl:max-w-[70%] animate-in fade-in slide-in-from-bottom-1 duration-150 group relative',
           isSender ? 'ml-auto flex-row-reverse' : 'mr-auto flex-row'
         )}
       >
         {/* Avatar for incoming messages */}
         {!isSender && (
-          <div className="w-8 h-8 rounded-xl bg-slate-800 border border-slate-700 flex-shrink-0 flex items-center justify-center text-slate-300 mt-1 overflow-hidden shadow-sm">
+          <div className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-100 flex-shrink-0 flex items-center justify-center text-indigo-600 mt-1 overflow-hidden shadow-sm">
             {message.senderAvatar ? (
               <img src={message.senderAvatar} alt={message.senderName} className="w-full h-full object-cover" />
             ) : (
-              <User className="w-4 h-4 text-slate-300" />
+              <User className="w-4 h-4 text-indigo-600" />
             )}
           </div>
         )}
@@ -154,10 +154,10 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           </div>
         )}
 
-        <div className="flex flex-col">
+        <div className="flex flex-col min-w-0">
           {/* Sender Name for group chats */}
           {!isSender && isGroup && (
-            <span className="text-[11px] font-bold text-blue-400 mb-1 ml-1">
+            <span className="text-[11px] font-bold text-indigo-600 mb-1 ml-1">
               {message.senderName}
             </span>
           )}
@@ -186,10 +186,10 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           ) : (
             <div
               className={cn(
-                'rounded-2xl px-4 py-2.5 shadow-md relative break-words text-sm',
+                'rounded-2xl px-4 py-3 shadow-sm relative break-words [overflow-wrap:anywhere] text-sm',
                 isSender
-                  ? 'bg-blue-600 text-white rounded-br-xs'
-                  : 'bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-xs'
+                  ? 'bg-[#1B1A55] text-white rounded-br-sm'
+                  : 'bg-white text-slate-800 border border-slate-200 rounded-bl-sm'
               )}
             >
             {/* Image Attachment */}
@@ -232,21 +232,21 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
                   'flex items-center gap-3 p-2.5 mb-2 rounded-xl border transition-colors group',
                   isSender
                     ? 'bg-blue-700/80 border-blue-400/40 hover:bg-blue-700 text-white'
-                    : 'bg-slate-950/80 border-slate-800 hover:border-slate-700 text-slate-200'
+                    : 'bg-slate-50 border-slate-200 hover:border-indigo-300 text-slate-800'
                 )}
               >
-                <div className={cn('p-2 rounded-lg', isSender ? 'bg-white/20 text-white' : 'bg-slate-800 text-blue-400 border border-slate-700')}>
+                <div className={cn('p-2 rounded-lg', isSender ? 'bg-white/20 text-white' : 'bg-indigo-50 text-indigo-600 border border-indigo-100')}>
                   <FileText className="w-5 h-5" />
                 </div>
                 <div className="flex-1 min-w-0 pr-2">
-                  <p className={cn('text-xs font-semibold truncate', isSender ? 'text-white' : 'text-slate-200')}>
+                  <p className={cn('text-xs font-semibold truncate', isSender ? 'text-white' : 'text-slate-800')}>
                     {message.attachmentName || 'Download File'}
                   </p>
                   <p className={cn('text-[10px]', isSender ? 'text-blue-100' : 'text-slate-400')}>
                     {formatFileSize(message.attachmentSize)}
                   </p>
                 </div>
-                <div className={cn('p-1.5 rounded-md transition-colors', isSender ? 'text-white' : 'text-slate-400 group-hover:text-white')}>
+                <div className={cn('p-1.5 rounded-md transition-colors', isSender ? 'text-white' : 'text-slate-500 group-hover:text-indigo-600')}>
                   <Download className="w-4 h-4" />
                 </div>
               </a>
