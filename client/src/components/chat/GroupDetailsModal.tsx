@@ -3,7 +3,7 @@ import { ChatRoom, ChatParticipant, EligibleUser } from '../../types/chat.js';
 import { api } from '../../lib/apiClient.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useChatContext } from '../../contexts/ChatContext.js';
-import { Users, X, UserMinus, UserPlus, ShieldCheck, Loader2, Search, Check, User } from 'lucide-react';
+import { X, UserMinus, UserPlus, ShieldCheck, Loader2, Search, Check, User } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
 interface GroupDetailsModalProps {
@@ -125,7 +125,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 md:p-8 animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           if (isAddingMode) {
@@ -137,18 +137,15 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
         }
       }}
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-slate-800 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] sm:max-h-[82vh] text-slate-800 animate-in zoom-in-95 duration-200">
         {/* Header - Matching App Slate-900 Standard */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="p-5 sm:p-6 border-b border-slate-800 bg-slate-900 text-white flex items-start justify-between shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2.5 rounded-xl bg-slate-800 text-blue-400 border border-slate-700 flex items-center justify-center shadow-inner shrink-0">
-              <Users className="w-5 h-5" />
-            </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-white tracking-tight truncate">
+              <h3 className="text-lg font-bold text-white tracking-tight truncate">
                 {isAddingMode ? 'Add Members' : room.name}
               </h3>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-300 mt-1">
                 {isAddingMode
                   ? 'Select team members or clients'
                   : `${room.participants.length} Participants`}
@@ -166,14 +163,14 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
               }
             }}
             aria-label="Close modal"
-            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="text-slate-400 hover:text-white transition p-1.5 rounded-xl hover:bg-slate-800 ml-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-700"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 sm:p-6 space-y-4 overflow-y-auto no-scrollbar flex-1">
+        <div className="p-5 sm:p-5 sm:p-6 space-y-5 overflow-y-auto no-scrollbar flex-1">
           {error && (
             <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
               {error}
@@ -191,7 +188,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                   placeholder="Search members by name..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 transition-all font-medium"
+                  className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#9290C3] focus:ring-2 focus:ring-[#535C91]/10 transition-all font-medium"
                   autoFocus
                 />
               </div>
@@ -224,7 +221,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                         )}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-8 h-8 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden flex-shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 overflow-hidden flex-shrink-0">
                             {u.avatarUrl ? (
                               <img src={u.avatarUrl} alt={cleanName} className="w-full h-full object-cover" />
                             ) : (
@@ -280,7 +277,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                   type="button"
                   disabled={selectedUserIds.length === 0 || isAddingSubmitting}
                   onClick={handleAddParticipants}
-                  className="px-4 py-2 text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white rounded-xl transition-all shadow-md shadow-blue-600/20 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold bg-gradient-to-r from-[#1B1A55] to-[#535C91] text-white rounded-xl transition-all shadow-md shadow-[#1B1A55]/20 disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                 >
                   {isAddingSubmitting ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -295,7 +292,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
             /* Normal Details & Members List */
             <>
               {room.description && (
-                <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-xs text-slate-700">
+                <div className="p-4 bg-blue-50 rounded-2xl border border-blue-100 text-xs text-slate-700">
                   <span className="font-bold text-slate-900 block mb-1">Description</span>
                   <p className="whitespace-pre-wrap text-slate-600 font-normal leading-relaxed">{room.description}</p>
                 </div>
@@ -318,7 +315,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                   )}
                 </div>
 
-                <div className="space-y-1 divide-y divide-slate-100/80">
+                <div className="space-y-2">
                   {room.participants.map((p) => {
                     const isCurrentUser = p.userId === user?.id;
                     const isCreator = p.userId === room.createdById;
@@ -330,7 +327,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                     return (
                       <div
                         key={p.userId}
-                        className="pt-2.5 first:pt-0 flex items-center justify-between p-2.5 rounded-xl hover:bg-slate-50 transition-colors"
+                        className="pt-2.5 first:pt-0 flex items-center justify-between p-3 rounded-2xl bg-slate-50/60 border border-slate-100 hover:bg-blue-50 transition-colors"
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative flex-shrink-0">

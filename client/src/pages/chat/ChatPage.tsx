@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useChatContext } from '../../contexts/ChatContext.js';
@@ -23,13 +24,14 @@ import {
   Loader2,
   FileText,
   WifiOff,
-  Sparkles,
   Info,
 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
 export const ChatPage: React.FC = () => {
   const { user, currentRole } = useAuth();
+  const [chatParams, setChatParams] = useSearchParams();
+  const requestedRoomId = chatParams.get('roomId');
   const { refreshUnreadCount, isUserOnline } = useChatContext();
 
   // State
@@ -62,6 +64,14 @@ export const ChatPage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const typingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isTypingRef = useRef<boolean>(false);
+
+  // Notification links only select rooms the signed-in user can already access.
+  useEffect(() => {
+    if (!requestedRoomId || !rooms.some(room => room.id === requestedRoomId)) return;
+    setActiveRoomId(requestedRoomId);
+    setShowMobileSidebar(false);
+    setChatParams(params => { const next = new URLSearchParams(params); next.delete('roomId'); return next; }, { replace: true });
+  }, [requestedRoomId, rooms, setChatParams]);
 
   // Active room data
   const activeRoom = rooms.find((r) => r.id === activeRoomId) || null;
@@ -527,24 +537,20 @@ export const ChatPage: React.FC = () => {
   });
 
   return (
-    <div className="w-full h-full min-h-0 flex-1 flex overflow-hidden bg-white border border-slate-200 rounded-2xl shadow-sm text-slate-800">
+    <div className="w-full h-full min-h-0 flex-1 flex overflow-hidden bg-white border border-slate-200/90 rounded-3xl shadow-sm text-slate-800">
       {/* 1. Conversations List Sidebar */}
       <div
         className={cn(
-          'w-full md:w-72 lg:w-80 border-r border-[#1B1A55] bg-[#070F2B] flex flex-col min-h-0 flex-shrink-0 transition-all duration-200 ease-out',
+          'w-full md:w-72 xl:w-80 border-r border-blue-200 bg-[#D5E6FF] flex flex-col min-h-0 flex-shrink-0 transition-all duration-200 ease-out',
           !showMobileSidebar && 'hidden md:flex'
         )}
       >
         {/* Top bar */}
-        <div className="p-4 border-b border-[#1B1A55] space-y-3 bg-[#070F2B]">
-          <div className="flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-blue-200 space-y-4 bg-[#D5E6FF]">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <h2 className="text-xl font-extrabold text-white tracking-tight font-heading">Messages</h2>
-              {!isConnected && (
-                <span className="flex items-center gap-1 text-[10px] text-amber-400 bg-amber-950/70 px-2 py-0.5 rounded-full border border-amber-800/80 font-bold">
-                  <WifiOff className="w-3 h-3" /> Connecting...
-                </span>
-              )}
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight font-heading">Messages</h2>
+
             </div>
 
             <div className="flex items-center gap-2">
@@ -552,18 +558,18 @@ export const ChatPage: React.FC = () => {
               {currentRole === 'OWNER' && (
                 <button
                   onClick={() => setShowGroupModal(true)}
-                  className="px-3 py-1.5 rounded-xl bg-[#1B1A55] hover:bg-[#1B1A55]/80 text-[#9290C3] hover:text-white transition-all duration-200 border border-[#535C91]/40 flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95 font-heading"
+                  className="px-2.5 py-2 rounded-xl bg-white text-[#535C91] transition-colors border border-blue-100 flex items-center gap-1.5 text-xs font-bold cursor-pointer active:scale-95 font-heading"
                   title="Create Group Chat"
                 >
                   <Users className="w-3.5 h-3.5 text-[#9290C3]" />
-                  <span className="hidden sm:inline">Group</span>
+                  <span className="hidden xl:inline">Group</span>
                 </button>
               )}
 
               {/* Start new direct chat */}
               <button
                 onClick={() => setShowDirectModal(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#1B1A55] to-[#535C91] hover:from-[#141344] hover:to-[#434b7a] text-white border border-[#535C91]/60 shadow-md shadow-[#1B1A55]/30 transition-all duration-200 flex items-center gap-1 text-xs font-bold cursor-pointer active:scale-95 font-heading"
+                className="px-3 py-2 rounded-xl bg-[#1B1A55] hover:bg-[#535C91] text-white border border-[#535C91] shadow-sm transition-all duration-200 flex items-center gap-1 text-xs font-bold cursor-pointer active:scale-95 font-heading"
                 title="New Message"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -572,33 +578,40 @@ export const ChatPage: React.FC = () => {
             </div>
           </div>
 
+              {!isConnected && (
+                <span className="inline-flex w-fit items-center gap-1 text-[10px] text-amber-400 bg-amber-950/70 px-2 py-0.5 rounded-full border border-amber-800/80 font-bold">
+                  <WifiOff className="w-3 h-3" /> Connecting...
+                </span>
+              )}
+
           {/* Search bar */}
           <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search conversations..."
+              aria-label="Search conversations"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-[#030719] border border-[#1B1A55] rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#535C91] focus:ring-2 focus:ring-[#535C91]/25 focus:bg-[#030719] transition-all font-medium"
+              className="w-full bg-white border border-blue-100 rounded-xl pl-10 pr-4 py-2.5 text-xs text-slate-800 placeholder:text-slate-500 focus:outline-none focus:border-[#9290C3] focus:ring-2 focus:ring-[#535C91]/10 focus:bg-white transition-all font-medium"
             />
           </div>
         </div>
 
         {/* Conversation List */}
-        <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5 bg-[#070F2B]">
+        <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-3 pb-4 space-y-1">
           {isLoadingRooms ? (
-            <div className="py-16 flex flex-col items-center justify-center text-slate-400 gap-2">
+            <div className="py-16 flex flex-col items-center justify-center text-slate-500 gap-2">
               <Loader2 className="w-6 h-6 animate-spin text-[#9290C3]" />
-              <span className="text-xs font-medium text-slate-400 font-heading">Loading conversations...</span>
+              <span className="text-xs font-medium text-slate-500 font-heading">Loading conversations...</span>
             </div>
           ) : filteredRooms.length === 0 ? (
             <div className="py-16 text-center px-4">
-              <div className="w-12 h-12 rounded-2xl bg-[#1B1A55] mx-auto flex items-center justify-center text-[#9290C3] mb-3 border border-[#535C91]/50 shadow-inner">
+              <div className="w-12 h-12 rounded-2xl bg-white mx-auto flex items-center justify-center text-[#535C91] mb-3 border border-blue-100 shadow-sm">
                 <MessageSquare className="w-6 h-6" />
               </div>
-              <p className="text-sm font-bold text-white font-heading">No conversations yet</p>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              <p className="text-sm font-bold text-slate-800 font-heading">No conversations yet</p>
+              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
                 Start a direct conversation with team or clients.
               </p>
             </div>
@@ -624,15 +637,15 @@ export const ChatPage: React.FC = () => {
                     setShowMobileSidebar(false);
                   }}
                   className={cn(
-                    'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#535C91] p-3 rounded-2xl cursor-pointer transition-all duration-200 ease-out flex items-center gap-3 relative group active:scale-[0.98] select-none',
+                    'w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#535C91] p-3 rounded-2xl cursor-pointer transition-colors duration-150 flex items-center gap-3 relative group select-none',
                     isActive
-                      ? 'bg-[#25246e] border border-[#535C91] shadow-sm'
-                      : 'hover:bg-[#1B1A55]/60 border border-transparent'
+                      ? 'bg-[#DCDDF7] border border-[#9290C3]/60 shadow-sm'
+                      : 'hover:bg-blue-100/70 border border-transparent'
                   )}
                 >
                   {/* Avatar with Status Dot on Bottom-Right */}
                   <div className="relative flex-shrink-0">
-                    <div className="w-11 h-11 rounded-xl flex items-center justify-center overflow-hidden shadow-sm shrink-0 bg-[#1B1A55] text-slate-200 border border-[#535C91]/50 transition-transform duration-200 group-hover:scale-105">
+                    <div className="w-11 h-11 rounded-2xl flex items-center justify-center overflow-hidden shrink-0 bg-white text-[#535C91] border border-blue-100">
                       {room.avatarUrl ? (
                         <img src={room.avatarUrl} alt={room.name} className="w-full h-full object-cover" />
                       ) : isGroup ? (
@@ -646,7 +659,7 @@ export const ChatPage: React.FC = () => {
                     {!isGroup && (
                       <span
                         className={cn(
-                          'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#070F2B] shadow-xs transition-colors duration-200',
+                          'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#D5E6FF] shadow-xs transition-colors duration-200',
                           isOtherOnline
                             ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
                             : 'bg-slate-500'
@@ -662,13 +675,13 @@ export const ChatPage: React.FC = () => {
                       <h4
                         className={cn(
                           'text-xs sm:text-sm font-bold truncate font-heading transition-colors duration-200',
-                          isActive ? 'text-white font-extrabold' : 'text-slate-100 group-hover:text-white'
+                          isActive ? 'text-[#1B1A55] font-extrabold' : 'text-slate-800 group-hover:text-[#1B1A55]'
                         )}
                       >
                         {room.name}
                       </h4>
                       {room.lastMessage && (
-                        <span className="text-[10px] text-slate-400 font-medium shrink-0 ml-1">
+                        <span className="text-[10px] text-slate-500 font-medium shrink-0 ml-1">
                           {new Date(room.lastMessage.createdAt).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
@@ -678,17 +691,17 @@ export const ChatPage: React.FC = () => {
                     </div>
 
                     <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs text-slate-400 truncate flex items-center gap-1 font-normal">
+                      <p className="text-xs text-slate-500 truncate flex items-center gap-1 font-normal">
                         {room.lastMessage?.senderId === user?.id && (
                           <WhatsAppDoubleTick
                             isRead={Boolean(room.lastMessage?.isReadByAll)}
                             className={cn(
                               'w-3.5 h-3.5 shrink-0',
-                              room.lastMessage?.isReadByAll ? 'text-[#9290C3]' : 'text-slate-400'
+                              room.lastMessage?.isReadByAll ? 'text-[#9290C3]' : 'text-slate-500'
                             )}
                           />
                         )}
-                        <span className={room.lastMessage?.isDeleted ? 'italic text-slate-400' : 'truncate'}>
+                        <span className={room.lastMessage?.isDeleted ? 'italic text-slate-500' : 'truncate'}>
                           {room.lastMessage
                             ? room.lastMessage.isDeleted
                               ? 'This message was deleted'
@@ -701,7 +714,7 @@ export const ChatPage: React.FC = () => {
                       </p>
 
                       {hasUnread && (
-                        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-orange-500 text-white shadow-xs shrink-0 font-heading animate-pulse">
+                        <span className="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-blue-600 text-white shadow-xs shrink-0 font-heading">
                           {room.unreadCount}
                         </span>
                       )}
@@ -724,17 +737,18 @@ export const ChatPage: React.FC = () => {
         {activeRoom ? (
           <>
             {/* Room Header */}
-            <div className="min-h-20 py-3 px-4 md:px-6 border-b border-[#1B1A55] bg-[#070F2B] flex items-center justify-between gap-3 shrink-0">
+            <div className="min-h-20 py-4 px-4 md:px-6 border-b border-blue-200 bg-[#D5E6FF] flex items-center justify-between gap-3 shrink-0 shadow-xs">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   onClick={() => setShowMobileSidebar(true)}
-                  className="md:hidden p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#1B1A55] cursor-pointer"
+                  aria-label="Back to conversations"
+                  className="md:hidden p-1.5 rounded-lg text-[#535C91] hover:text-[#1B1A55] hover:bg-blue-100 cursor-pointer"
                 >
                   <ArrowLeft className="w-5 h-5" />
                 </button>
 
                 <div className="relative flex-shrink-0">
-                  <div className="w-10 h-10 rounded-xl flex items-center justify-center overflow-hidden shadow-sm shrink-0 bg-[#1B1A55] text-slate-200 border border-[#535C91]/50">
+                  <div className="w-11 h-11 rounded-2xl flex items-center justify-center overflow-hidden shrink-0 bg-white text-[#535C91] border border-blue-100">
                     {activeRoom.avatarUrl ? (
                       <img src={activeRoom.avatarUrl} alt={activeRoom.name} className="w-full h-full object-cover" />
                     ) : activeRoom.type === 'GROUP' ? (
@@ -747,7 +761,7 @@ export const ChatPage: React.FC = () => {
                   {activeRoom.type !== 'GROUP' && (
                     <span
                       className={cn(
-                        'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#070F2B] shadow-xs transition-colors duration-200',
+                        'absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#D5E6FF] shadow-xs transition-colors duration-200',
                         isActiveOtherOnline
                           ? 'bg-emerald-500 ring-2 ring-emerald-500/20'
                           : 'bg-slate-500'
@@ -758,22 +772,22 @@ export const ChatPage: React.FC = () => {
                 </div>
 
                 <div className="min-w-0">
-                  <h3 className="text-sm sm:text-base font-extrabold text-white truncate font-heading">
+                  <h3 className="text-sm sm:text-base font-extrabold text-slate-900 truncate font-heading">
                     {activeRoom.name}
                   </h3>
                   {activeRoom.type === 'GROUP' ? (
-                    <p className="text-[11px] text-slate-400 truncate font-medium">
+                    <p className="text-[11px] text-slate-500 truncate font-medium">
                       {activeRoom.participants.map((p) => p.name).join(', ')}
                     </p>
                   ) : (
                     <p className="text-[11px] truncate font-medium flex items-center gap-1.5">
                       {isActiveOtherOnline ? (
-                        <span className="text-emerald-400 font-bold flex items-center gap-1">
+                        <span className="text-emerald-600 font-bold flex items-center gap-1">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                           Online
                         </span>
                       ) : (
-                        <span className="text-slate-400 font-medium">Offline</span>
+                        <span className="text-slate-500 font-medium">Offline</span>
                       )}
                     </p>
                   )}
@@ -785,7 +799,7 @@ export const ChatPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowGroupDetailsModal(true)}
-                  className="px-3.5 py-1.5 rounded-xl text-slate-200 hover:text-white bg-[#1B1A55] hover:bg-[#1B1A55]/80 transition-colors flex items-center gap-1.5 text-xs font-bold border border-[#535C91]/40 cursor-pointer shadow-xs font-heading"
+                  className="px-3.5 py-1.5 rounded-xl text-[#535C91] bg-white transition-colors flex items-center gap-1.5 text-xs font-bold border border-blue-100 cursor-pointer shadow-xs font-heading"
                   title="View group members & details"
                 >
                   <Info className="w-4 h-4 text-[#9290C3]" />
@@ -795,30 +809,32 @@ export const ChatPage: React.FC = () => {
             </div>
 
             {isLoadingMessages ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-2 bg-slate-50 overflow-hidden">
-                <Loader2 className="w-6 h-6 animate-spin text-[#9290C3]" />
+              <div className="flex-1 flex flex-col items-center justify-center text-slate-400 gap-2 bg-[#F4F7FB] overflow-hidden">
+                <Loader2 className="w-6 h-6 animate-spin text-[#535C91]" />
                 <span className="text-xs font-medium text-slate-400 font-heading">Loading message history...</span>
               </div>
             ) : messages.length === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center p-6 bg-slate-50 overflow-hidden select-none">
-                <div className="w-14 h-14 rounded-2xl bg-[#070F2B] border border-[#1B1A55] flex items-center justify-center text-[#9290C3] mb-3 shadow-inner">
-                  <Sparkles className="w-7 h-7 text-[#9290C3]" />
-                </div>
-                <h4 className="text-base font-bold text-slate-800 font-heading">This is the start of your chat</h4>
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed max-w-sm">
+                <MessageSquare className="w-8 h-8 text-slate-300 mb-3" strokeWidth={1.75} />
+                <h4 className="text-sm font-semibold text-slate-700 font-heading">This is the start of your chat</h4>
+                <p className="text-xs text-slate-400 mt-2 leading-relaxed max-w-sm">
                   Send a message, file, image, or video to begin communicating in real-time.
                 </p>
               </div>
             ) : (
               /* Messages Feed */
-              <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 space-y-5 bg-slate-50 scroll-smooth overscroll-contain">
-                {messages.map((msg) => (
-                  <ChatMessageBubble
-                    key={msg.id}
-                    message={msg}
-                    isGroup={activeRoom.type === 'GROUP'}
-                    onDelete={handleDeleteMessage}
-                  />
+              <div className="flex-1 min-h-0 overflow-y-auto no-scrollbar p-4 md:p-7 space-y-4 bg-gradient-to-b from-[#f5f7fc] to-[#eef2f9] scroll-smooth overscroll-contain">
+                {messages.map((msg, index) => (
+                  <React.Fragment key={msg.id}>
+                    {(index === 0 || new Date(messages[index - 1].createdAt).toDateString() !== new Date(msg.createdAt).toDateString()) && (
+                      <div className="flex items-center justify-center py-2">
+                        <span className="rounded-full border border-slate-200/70 bg-white/80 px-3 py-1 text-[10px] font-medium text-slate-500">
+                          {new Date(msg.createdAt).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' })}
+                        </span>
+                      </div>
+                    )}
+                    <ChatMessageBubble message={msg} isGroup={activeRoom.type === 'GROUP'} onDelete={handleDeleteMessage} />
+                  </React.Fragment>
                 ))}
 
                 {/* Typing Indicator */}
@@ -828,50 +844,46 @@ export const ChatPage: React.FC = () => {
               </div>
             )}
 
-            {/* Attachment Preview Banner */}
+            {/* Attachment queued for sending */}
             {attachment && (
-              <div className="px-4 py-2 bg-[#070F2B] border-t border-[#1B1A55] flex items-center justify-between gap-3 animate-in slide-in-from-bottom-2 shadow-sm text-white">
-                <div className="flex items-center gap-3 min-w-0">
-                  {attachment.previewUrl ? (
-                    <img
-                      src={attachment.previewUrl}
-                      alt="Attachment preview"
-                      className="w-12 h-12 object-cover rounded-lg border border-[#535C91]/50"
-                    />
-                  ) : (
-                    <div className="w-12 h-12 rounded-lg bg-[#1B1A55] border border-[#535C91]/50 flex items-center justify-center text-[#9290C3]">
-                      <FileText className="w-6 h-6" />
-                    </div>
-                  )}
-
-                  <div className="min-w-0">
-                    <p className="text-xs font-bold text-white truncate max-w-xs font-heading">
-                      {attachment.file.name}
-                    </p>
-                    <p className="text-[10px] text-slate-400">
-                      {attachment.isUploading ? (
-                        <span className="flex items-center gap-1 text-[#9290C3] font-medium">
-                          <Loader2 className="w-3 h-3 animate-spin" /> Uploading (max 15MB)...
-                        </span>
+              <div className="shrink-0 border-t border-slate-100 bg-white px-3 pt-3 sm:px-4 md:px-6">
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-blue-200/70 bg-[#E3EEFF] p-3" aria-live="polite">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-blue-100 bg-white text-[#535C91]">
+                      {attachment.previewUrl ? (
+                        <img src={attachment.previewUrl} alt="Attachment preview" className="h-full w-full object-cover" />
                       ) : (
-                        `${(attachment.file.size / (1024 * 1024)).toFixed(1)} MB • Ready to send`
+                        <FileText className="h-6 w-6" />
                       )}
-                    </p>
+                      {attachment.isUploading && (
+                        <div className="absolute inset-0 flex items-center justify-center bg-white/80">
+                          <Loader2 className="h-5 w-5 animate-spin text-[#535C91]" />
+                        </div>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-800" title={attachment.file.name}>{attachment.file.name}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500">
+                        <span>{attachment.file.size < 1024 * 1024
+                          ? `${Math.max(1, Math.ceil(attachment.file.size / 1024))} KB`
+                          : `${(attachment.file.size / (1024 * 1024)).toFixed(1)} MB`}</span>
+                        <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 font-medium', attachment.isUploading ? 'bg-white/70 text-[#535C91]' : 'bg-emerald-50 text-emerald-700')}>
+                          {attachment.isUploading ? 'Uploading?' : 'Ready to send'}
+                        </span>
+                      </div>
+                    </div>
                   </div>
+                  <button type="button" onClick={removeAttachment} aria-label="Remove attachment" title="Remove attachment"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-blue-100 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9290C3] cursor-pointer">
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
-
-                <button
-                  onClick={removeAttachment}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-[#1B1A55] transition-colors cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
             )}
 
             {/* Input Bar */}
-            <div className="p-3 md:p-4 border-t border-slate-200 bg-white shrink-0">
-              <form onSubmit={handleSendMessage} className="flex items-end gap-2.5 max-w-5xl mx-auto">
+            <div className="p-3 sm:p-4 md:px-6 border-t border-slate-100 bg-white shrink-0">
+              <form onSubmit={handleSendMessage} className="flex items-center gap-2 w-full rounded-2xl border border-slate-200 bg-slate-50 p-1.5 focus-within:border-[#9290C3] focus-within:ring-2 focus-within:ring-[#535C91]/10 transition-colors">
                 {/* File Attachment Button */}
                 <input
                   type="file"
@@ -884,14 +896,14 @@ export const ChatPage: React.FC = () => {
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={Boolean(attachment) || isSending}
-                  className="p-3 rounded-xl text-slate-500 hover:text-[#1B1A55] hover:bg-indigo-50 transition-colors disabled:opacity-40 cursor-pointer"
+                  className="p-2.5 rounded-xl text-slate-400 hover:text-[#1B1A55] hover:bg-indigo-50 transition-colors disabled:opacity-40 cursor-pointer"
                   title="Attach file, image, or video (up to 15MB)"
                 >
                   <Paperclip className="w-5 h-5" />
                 </button>
 
                 {/* Text input */}
-                <div className="flex-1 min-w-0 bg-slate-50 border border-slate-200 focus-within:border-[#535C91] focus-within:ring-2 focus-within:ring-[#535C91]/15 focus-within:bg-white rounded-xl px-4 py-3 transition-all duration-200 flex items-center">
+                <div className="flex-1 min-w-0 px-1 sm:px-2 py-2 flex items-center">
                   <textarea
                     rows={1}
                     placeholder="Write a message..."
@@ -916,7 +928,7 @@ export const ChatPage: React.FC = () => {
                     isSending ||
                     Boolean(attachment?.isUploading)
                   }
-                  className="p-2.5 sm:px-4 sm:py-2.5 rounded-xl bg-gradient-to-r from-[#1B1A55] to-[#535C91] hover:from-[#141344] hover:to-[#434b7a] text-white font-bold border border-[#535C91]/60 shadow-md shadow-[#1B1A55]/30 transition-all duration-200 disabled:opacity-40 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 font-heading"
+                  className="p-3 sm:px-4 sm:py-3 rounded-xl bg-gradient-to-r from-[#1B1A55] to-[#535C91] hover:from-[#141344] hover:to-[#434b7a] text-white font-bold border border-[#535C91]/60 shadow-md shadow-[#1B1A55]/30 transition-all duration-200 disabled:opacity-40 flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 font-heading"
                   title="Send message"
                 >
                   {isSending ? (
@@ -935,7 +947,7 @@ export const ChatPage: React.FC = () => {
               <MessageSquare className="w-10 h-10" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 mb-2 font-heading">Select a Conversation</h3>
-            <p className="text-sm text-slate-400 max-w-md leading-relaxed">
+            <p className="text-sm text-slate-400 max-w-sm leading-relaxed">
               Choose an existing chat from the sidebar or click "New" to start messaging team members or clients.
             </p>
           </div>

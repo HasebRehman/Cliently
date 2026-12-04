@@ -3,7 +3,7 @@ import { EligibleUser, ChatRoom } from '../../types/chat.js';
 import { api } from '../../lib/apiClient.js';
 import { useChatContext } from '../../contexts/ChatContext.js';
 import { cn } from '../../lib/utils.js';
-import { Search, X, MessageSquare, Loader2, ArrowRight, User } from 'lucide-react';
+import { Search, X, Loader2, ArrowRight, User } from 'lucide-react';
 
 interface NewDirectChatModalProps {
   isOpen: boolean;
@@ -110,35 +110,32 @@ export const NewDirectChatModal: React.FC<NewDirectChatModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 md:p-8 animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] text-slate-800 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] sm:max-h-[82vh] text-slate-800 animate-in zoom-in-95 duration-200">
         {/* Top Header - Matching App Theme */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="p-5 sm:p-6 border-b border-slate-800 bg-slate-900 text-white flex items-start justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-slate-800 text-blue-400 border border-slate-700 flex items-center justify-center shadow-inner">
-              <MessageSquare className="w-5 h-5" />
-            </div>
             <div>
-              <h3 className="text-base font-bold text-white tracking-tight">New Message</h3>
-              <p className="text-xs text-slate-400">Select someone to start chatting</p>
+              <h3 className="text-lg font-bold text-white tracking-tight">New Message</h3>
+              <p className="text-xs text-slate-300 mt-1">Select someone to start chatting</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="text-slate-400 hover:text-white transition p-1.5 rounded-xl hover:bg-slate-800 ml-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-700"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Search Bar */}
-        <div className="p-4 border-b border-slate-100 bg-slate-50/50">
+        <div className="p-5 sm:px-6 border-b border-slate-100 bg-white">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -146,14 +143,14 @@ export const NewDirectChatModal: React.FC<NewDirectChatModalProps> = ({
               placeholder="Search by name..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full bg-white border border-slate-300 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-2 focus:ring-blue-600/20 transition-all font-medium"
+              className="w-full bg-white border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#9290C3] focus:ring-2 focus:ring-[#535C91]/10 transition-all font-medium"
               autoFocus
             />
           </div>
         </div>
 
         {/* User List */}
-        <div className="flex-1 overflow-y-auto no-scrollbar p-3 space-y-1.5 divide-y divide-slate-100/80">
+        <div className="flex-1 overflow-y-auto no-scrollbar p-5 sm:p-6 space-y-2">
           {isLoading ? (
             <div className="py-14 flex flex-col items-center justify-center text-slate-400 gap-2">
               <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
@@ -185,7 +182,7 @@ export const NewDirectChatModal: React.FC<NewDirectChatModalProps> = ({
                   key={item.userId}
                   disabled={isSubmitting}
                   onClick={() => handleStartChat(item.userId)}
-                  className="w-full pt-2.5 first:pt-0 flex items-center justify-between p-3 rounded-xl hover:bg-slate-50 border border-transparent hover:border-slate-200/80 transition-all text-left group disabled:opacity-50 cursor-pointer"
+                  className="w-full pt-2.5 first:pt-0 flex items-center justify-between p-3 rounded-2xl bg-slate-50/60 hover:bg-blue-50 border border-slate-100 hover:border-blue-200 transition-all text-left group disabled:opacity-50 cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="relative flex-shrink-0">

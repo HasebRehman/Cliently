@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useToast } from '../../contexts/ToastContext.js';
 import { api } from '../../lib/apiClient.js';
 import { Video, X, FolderKanban, Sparkles, Loader2, ChevronDown, Check } from 'lucide-react';
@@ -95,18 +96,18 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
 
   const selectedProject = projects.find((p) => p.id === projectId);
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col text-slate-800 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg my-auto bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col text-slate-800 animate-in zoom-in-95 duration-200">
         {/* Top Header - Matching App Modals */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="p-5 border-b border-slate-800 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
             <div className="p-2.5 rounded-xl bg-slate-800 text-blue-400 border border-slate-700 flex items-center justify-center shadow-inner">
               <Video className="w-5 h-5" />
@@ -131,8 +132,8 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-          <div className="p-6 space-y-4 overflow-y-auto no-scrollbar flex-1">
+        <form onSubmit={handleSubmit} className="flex flex-col">
+          <div className="p-6 space-y-4 relative z-10">
             {/* Meeting Title */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -149,61 +150,63 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
             </div>
 
             {/* Custom Project Dropdown */}
-            <div className="relative" ref={projectRef}>
+            <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
                 <FolderKanban className="w-3.5 h-3.5 text-blue-600" />
                 <span>Associate with Project</span>
               </label>
 
-              <button
-                type="button"
-                onClick={() => setIsProjectOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between bg-white border border-slate-300 hover:border-slate-400 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 transition shadow-xs cursor-pointer text-left"
-              >
-                <span className="truncate font-medium">
-                  {selectedProject ? selectedProject.name : 'General Meeting (Organization-wide)'}
-                </span>
-                <ChevronDown className={cn('w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150', isProjectOpen && 'rotate-180 text-blue-600')} />
-              </button>
+              <div className="relative" ref={projectRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsProjectOpen((prev) => !prev)}
+                  className="w-full flex items-center justify-between bg-white border border-slate-300 hover:border-slate-400 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 transition shadow-xs cursor-pointer text-left"
+                >
+                  <span className="truncate font-medium">
+                    {selectedProject ? selectedProject.name : 'General Meeting (Organization-wide)'}
+                  </span>
+                  <ChevronDown className={cn('w-4 h-4 text-slate-400 shrink-0 transition-transform duration-150', isProjectOpen && 'rotate-180 text-blue-600')} />
+                </button>
 
-              {isProjectOpen && (
-                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl py-2 z-40 max-h-56 overflow-y-auto no-scrollbar animate-in fade-in zoom-in-95 duration-150">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProjectId('');
-                      setIsProjectOpen(false);
-                    }}
-                    className={cn(
-                      'w-full flex items-center justify-between px-4 py-2.5 text-xs text-left transition cursor-pointer font-medium',
-                      !projectId ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
-                    )}
-                  >
-                    <span>General Meeting (Organization-wide)</span>
-                    {!projectId && <Check className="w-4 h-4 text-blue-600" />}
-                  </button>
-                  {projects.map((p) => {
-                    const isSelected = p.id === projectId;
-                    return (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => {
-                          setProjectId(p.id);
-                          setIsProjectOpen(false);
-                        }}
-                        className={cn(
-                          'w-full flex items-center justify-between px-4 py-2.5 text-xs text-left transition cursor-pointer font-medium',
-                          isSelected ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
-                        )}
-                      >
-                        <span className="truncate">{p.name}</span>
-                        {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+                {isProjectOpen && (
+                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl py-2 z-50 max-h-56 overflow-y-auto no-scrollbar animate-in fade-in zoom-in-95 duration-150">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProjectId('');
+                        setIsProjectOpen(false);
+                      }}
+                      className={cn(
+                        'w-full flex items-center justify-between px-4 py-2.5 text-xs text-left transition cursor-pointer font-medium',
+                        !projectId ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                      )}
+                    >
+                      <span>General Meeting (Organization-wide)</span>
+                      {!projectId && <Check className="w-4 h-4 text-blue-600" />}
+                    </button>
+                    {projects.map((p) => {
+                      const isSelected = p.id === projectId;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => {
+                            setProjectId(p.id);
+                            setIsProjectOpen(false);
+                          }}
+                          className={cn(
+                            'w-full flex items-center justify-between px-4 py-2.5 text-xs text-left transition cursor-pointer font-medium',
+                            isSelected ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                          )}
+                        >
+                          <span className="truncate">{p.name}</span>
+                          {isSelected && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
               <p className="text-[11px] text-slate-500 mt-1">
                 Project team members and clients will be invited to participate.
@@ -220,7 +223,7 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
           </div>
 
           {/* Footer Actions */}
-          <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-3 shrink-0">
+          <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 rounded-b-2xl flex items-center justify-end gap-3 shrink-0 relative z-0">
             <button
               type="button"
               onClick={onClose}
@@ -249,6 +252,7 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

@@ -1,12 +1,13 @@
-import React, { useMemo, useState, useRef, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Project, ProjectTeamMember } from '../../types/project.js';
-import { Users, Mail, Phone, Shield, Crown, ChevronDown, Check } from 'lucide-react';
+import { Users, Mail, Phone, Shield, Crown, Plus } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient.js';
 import { OrgMember } from '../../types/member.js';
 import { Modal } from '../ui/Modal.js';
+import { StyledDropdown } from '../ui/StyledDropdown.js';
 import { Button } from '../ui/Button.js';
 import { useToast } from '../../contexts/ToastContext.js';
 import { getFriendlyErrorMessage } from '../../lib/utils.js';
@@ -22,18 +23,6 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
   const { success } = useToast();
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState('');
-  const [isMemberDropdownOpen, setIsMemberDropdownOpen] = useState(false);
-  const memberDropdownRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!isMemberDropdownOpen) return;
-    const closeOutside = (event: MouseEvent) => {
-      if (!memberDropdownRef.current?.contains(event.target as Node)) setIsMemberDropdownOpen(false);
-    };
-    document.addEventListener('mousedown', closeOutside);
-    return () => document.removeEventListener('mousedown', closeOutside);
-  }, [isMemberDropdownOpen]);
-
-
   // If the owner is not already in project.teamMembers, fetch org members to find the owner
   const hasOwnerInProject = (project.teamMembers || []).some((m) => m.role === 'OWNER');
 
@@ -119,27 +108,27 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
       {/* Header */}
-      <div className="px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-5 py-5 sm:px-6 bg-white text-slate-900 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1B1A55] border border-[#535C91]/40 flex items-center justify-center text-blue-400 shrink-0 shadow-2xs">
-            <Users className="w-5 h-5 text-[#9290C3]" />
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
+            <Users className="w-5 h-5 text-[#535C91]" />
           </div>
           <div>
-            <div className="flex items-center gap-2.5">
-              <h3 className="text-base font-bold text-white font-heading">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-base font-bold text-slate-900 font-heading">
                 Assigned Team Members
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1B1A55] text-blue-200 border border-[#535C91]/50">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-[#535C91] border border-indigo-100">
                 {teamMembers.length} {teamMembers.length === 1 ? 'Member' : 'Members'}
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Team members allocated to work on and deliver this project.
             </p>
           </div>
         </div>
         {currentRole === 'OWNER' && (
-          <Button onClick={() => { assignMember.reset(); setSelectedMemberId(''); setIsMemberDropdownOpen(false); setIsAssignOpen(true); }}>
+          <Button variant="secondary" size="sm" leftIcon={<Plus className="w-4 h-4 text-[#535C91]" />} className="font-bold shadow-sm" onClick={() => { assignMember.reset(); setSelectedMemberId(''); setIsAssignOpen(true); }}>
             Add Team Member
           </Button>
         )}
@@ -152,29 +141,22 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
           ) : availableMembers.length === 0 ? (
             <p className="text-sm text-slate-600">All available team members are already assigned. Add or invite more members from the Team page.</p>
           ) : (
-            <div ref={memberDropdownRef} onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setIsMemberDropdownOpen(false); }} onKeyDown={(event) => { if (event.key === 'Escape' && isMemberDropdownOpen) { event.stopPropagation(); setIsMemberDropdownOpen(false); } }}>
-              <label id="project-team-member-label" htmlFor="project-team-member" className="block text-xs font-bold text-slate-700 uppercase tracking-wider font-heading mb-1.5">Team member</label>
-              <div className="relative">
-                <button id="project-team-member" type="button" aria-labelledby="project-team-member-label" aria-haspopup="listbox" aria-expanded={isMemberDropdownOpen} disabled={assignMember.isPending} onClick={() => setIsMemberDropdownOpen(!isMemberDropdownOpen)} className={cn('w-full flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white border rounded-xl text-sm font-medium transition-all text-left cursor-pointer focus:outline-none focus:ring-4 focus:ring-[#535C91]/15 disabled:opacity-50', isMemberDropdownOpen ? 'border-[#535C91] ring-4 ring-[#535C91]/15' : 'border-slate-300 hover:border-slate-400')}>
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0"><Users className="w-3.5 h-3.5 text-blue-600" /></span>
-                    <span className={cn('truncate', !selectedMemberId && 'text-slate-400 font-normal')}>
-                      {selectedMemberId ? (() => { const member = availableMembers.find((item) => item.id === selectedMemberId); return member ? `${member.user.firstName} ${member.user.lastName} (${member.user.email})` : 'Select a team member'; })() : 'Select a team member'}
-                    </span>
-                  </span>
-                  <ChevronDown className={cn('w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200', isMemberDropdownOpen && 'rotate-180 text-[#535C91]')} />
-                </button>
-                {isMemberDropdownOpen && (
-                  <div role="listbox" aria-labelledby="project-team-member-label" className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 max-h-56 overflow-y-auto">
-                    {availableMembers.map((member) => (
-                      <button key={member.id} type="button" role="option" aria-selected={selectedMemberId === member.id} onClick={() => { setSelectedMemberId(member.id); setIsMemberDropdownOpen(false); document.getElementById('project-team-member')?.focus(); }} className={cn('w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer my-0.5', selectedMemberId === member.id ? 'bg-blue-50 text-blue-700 font-semibold' : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900')}>
-                        <span className="min-w-0"><span className="block truncate font-semibold">{member.user.firstName} {member.user.lastName}</span><span className="block truncate text-slate-500 mt-0.5">{member.user.email}</span></span>
-                        {selectedMemberId === member.id && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+            <div>
+              <p className="block text-xs font-bold text-slate-700 uppercase tracking-wider font-heading mb-1.5">Team member</p>
+              <StyledDropdown
+                label="Team member"
+                value={selectedMemberId}
+                onChange={setSelectedMemberId}
+                disabled={assignMember.isPending}
+                portal
+                options={[
+                  { value: '', label: 'Select a team member' },
+                  ...availableMembers.map((member) => ({
+                    value: member.id,
+                    label: `${member.user.firstName} ${member.user.lastName} (${member.user.email})`,
+                  })),
+                ]}
+              />
             </div>
           )}
           {assignMember.isError && <p role="alert" className="text-sm text-rose-600">{getFriendlyErrorMessage(assignMember.error)}</p>}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useLayoutEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Sidebar } from './Sidebar.js';
 import { TopNav } from './TopNav.js';
@@ -7,8 +7,22 @@ import { cn } from '../../lib/utils.js';
 
 export const AppLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const toggleSidebar = () => {
+    if (window.matchMedia('(min-width: 768px)').matches) {
+      setIsSidebarCollapsed(value => !value);
+    } else {
+      setIsSidebarOpen(value => !value);
+    }
+  };
   const location = useLocation();
   const isChat = location.pathname.startsWith('/chat');
+
+  // Start each destination page at the top before its first paint.
+  // Task deep links can then smoothly scroll to their selected row.
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [location.pathname]);
 
   return (
     <div
@@ -18,7 +32,7 @@ export const AppLayout: React.FC = () => {
       )}
     >
       {/* Responsive Sidebar */}
-      <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+      <Sidebar isCollapsed={isSidebarCollapsed} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
 
       {/* Main Content Area */}
       <div
@@ -27,7 +41,7 @@ export const AppLayout: React.FC = () => {
           isChat ? 'h-screen overflow-hidden' : 'min-h-screen'
         )}
       >
-        <TopNav onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)} />
+        <TopNav onToggleSidebar={toggleSidebar} isSidebarCollapsed={isSidebarCollapsed} isMobileSidebarOpen={isSidebarOpen} />
 
         <main
           key={location.pathname}

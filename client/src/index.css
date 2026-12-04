@@ -86,3 +86,57 @@
   }
 }
 
+
+/* Chart pointer interactions should not draw the browser's black outline. */
+.dashboard-charts .recharts-wrapper:focus,
+.dashboard-charts .recharts-surface:focus,
+.dashboard-charts .recharts-layer:focus {
+  outline: none;
+}
+
+/* Keep a branded focus indicator when navigating charts with a keyboard. */
+.dashboard-charts .recharts-wrapper:focus-visible,
+.dashboard-charts .recharts-surface:focus-visible,
+.dashboard-charts .recharts-layer:focus-visible {
+  outline: 2px solid #9290C3;
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* A gentle, temporary landmark after following a dashboard task link. */
+@keyframes taskSpotlight {
+  0%, 15% { background-color: #eef2ff; box-shadow: inset 4px 0 0 #9290c3; }
+  45% { background-color: #e0e7ff; box-shadow: inset 4px 0 0 #535c91; }
+  100% { background-color: transparent; box-shadow: inset 4px 0 0 transparent; }
+}
+.task-spotlight { animation: taskSpotlight 4.5s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .task-spotlight { animation: none; background-color: #eef2ff; box-shadow: inset 4px 0 0 #9290c3; }
+}
+
+/* Keep task dialogs steady while workspace data loads. */
+@keyframes taskModalBackdropIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes taskModalPanelIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.task-modal-backdrop { animation: taskModalBackdropIn 160ms ease-out; }
+.task-modal-panel { animation: taskModalPanelIn 180ms cubic-bezier(0.16, 1, 0.3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .task-modal-backdrop, .task-modal-panel { animation: none; }
+}
+
+/* Main workspace loader: real loading state, without artificial progress. */
+@keyframes clientlyLoaderOrbit { to { transform: rotate(360deg); } }
+@keyframes clientlyLoaderDot {
+  0%, 80%, 100% { opacity: .3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+.cliently-loader-orbit { animation: clientlyLoaderOrbit 1.8s linear infinite; }
+.cliently-loader-dot { animation: clientlyLoaderDot 1.2s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .cliently-loader-orbit, .cliently-loader-dot { animation: none; }
+}

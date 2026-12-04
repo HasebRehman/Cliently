@@ -251,11 +251,11 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
 
   // Lock body scroll when open
   useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    }
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.body.style.overflow = 'unset';
+      document.body.style.overflow = previousOverflow;
     };
   }, [isOpen]);
 
@@ -294,6 +294,7 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby="live-meeting-title"
       className={
         isFullScreen
           ? 'fixed inset-0 z-[99999] w-screen h-screen m-0 p-0 bg-slate-950 flex flex-col overflow-hidden animate-in fade-in duration-150'
@@ -301,121 +302,39 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
       }
     >
       <div
-        className={`flex flex-col overflow-hidden transition-all duration-200 ${
+        className={`flex min-h-0 flex-col overflow-hidden ${
           isFullScreen
             ? 'w-full h-full rounded-none border-none shadow-none m-0 p-0 bg-[#070F2B]'
-            : 'relative w-full max-w-6xl h-[88vh] bg-[#070F2B] border border-[#1B1A55] rounded-2xl shadow-2xl my-auto'
+            : 'relative w-full max-w-[1440px] h-[92dvh] max-h-[1000px] bg-[#070F2B] border border-[#535C91]/40 rounded-3xl shadow-2xl shadow-black/50'
         }`}
       >
         {/* Modal Top Header */}
-        <div className="flex items-center justify-between px-5 py-3 bg-[#070F2B] text-white border-b border-[#1B1A55] select-none shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#1B1A55] border border-[#535C91]/50 flex items-center justify-center text-blue-400">
+        <div className="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 sm:py-5 bg-gradient-to-r from-[#070F2B] to-[#1B1A55] text-white border-b border-white/10 select-none shrink-0">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="w-11 h-11 sm:w-12 sm:h-12 shrink-0 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center text-blue-400">
               <Video className="w-5 h-5 text-[#9290C3]" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm sm:text-base font-bold text-white tracking-tight truncate max-w-xs sm:max-w-md font-heading">
+            <div className="min-w-0">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <h3 id="live-meeting-title" className="min-w-0 truncate text-base sm:text-xl font-bold text-white tracking-tight font-heading">
                   {meetingData?.title || 'Meeting'}
                 </h3>
                 {meetingData?.status === 'live' && (
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                    <Radio className="w-3 h-3 animate-pulse text-emerald-400" />
-                    Live
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
+                    <Radio className="h-3 w-3" /> Live
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#9290C3]">
-                {meetingData?.projectName ? `Project: ${meetingData.projectName}` : 'Secured Video Conference'}
+              <p className="mt-1 truncate text-xs sm:text-sm text-indigo-200/70">
+                {meetingData?.projectName || 'Cliently video meeting'}
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-2">
-            {/* Direct Audio / Video Hardware Controls */}
-            <div className="flex items-center gap-1.5 bg-[#1B1A55]/80 p-1 rounded-xl border border-[#535C91]/30">
-              {/* Mic Toggle + Live Audio Level Visualizer */}
-              <button
-                type="button"
-                onClick={handleToggleAudio} disabled={isLoading || !!errorMessage}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  isAudioMuted
-                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
-                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
-                }`}
-                title={isAudioMuted ? 'Click to Unmute Microphone' : 'Click to Mute Microphone'}
-              >
-                {isAudioMuted ? (
-                  <MicOff className="w-3.5 h-3.5 text-rose-400" />
-                ) : (
-                  <Mic className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span className="hidden sm:inline">{isAudioMuted ? 'Muted' : 'Mic On'}</span>
-
-              </button>
-
-              {/* Camera Toggle */}
-              <button
-                type="button"
-                onClick={handleToggleVideo} disabled={isLoading || !!errorMessage}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  isVideoMuted
-                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
-                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
-                }`}
-                title={isVideoMuted ? 'Click to Start Camera' : 'Click to Stop Camera'}
-              >
-                {isVideoMuted ? (
-                  <VideoOff className="w-3.5 h-3.5 text-rose-400" />
-                ) : (
-                  <Video className="w-3.5 h-3.5 text-emerald-400" />
-                )}
-                <span className="hidden sm:inline">{isVideoMuted ? 'Camera Off' : 'Camera On'}</span>
-              </button>
-
-              {/* Speaker Output Test Tone */}
-              <button
-                type="button"
-                onClick={handlePlaySpeakerTest}
-                className="inline-flex items-center gap-1.5 px-2 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white transition-all cursor-pointer"
-                title="Test Speakers: Plays a gentle 3-tone chime"
-              >
-                <Volume2 className="w-3.5 h-3.5 text-blue-400" />
-                <span className="hidden md:inline">Test Sound</span>
-              </button>
-
-              {/* Layout Switcher */}
-              <button
-                type="button"
-                onClick={handleToggleTileView}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-                  isTileView
-                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30'
-                    : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
-                }`}
-                title={isTileView ? 'Tile Grid Active' : 'Switch to Tile Grid View'}
-              >
-                <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />
-                <span className="hidden lg:inline">{isTileView ? 'Grid' : 'Speaker'}</span>
-              </button>
-            </div>
-
-            {isHost && meetingData?.status === 'live' && (
-              <Button
-                variant="danger"
-                size="sm"
-                onClick={handleEndMeeting}
-                isLoading={isEnding}
-                leftIcon={<PhoneOff className="w-3.5 h-3.5" />}
-              >
-                End for Everyone
-              </Button>
-            )}
-
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => setIsFullScreen((prev) => !prev)}
-              className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              className="p-2.5 text-indigo-100/80 hover:text-white bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer"
               title={isFullScreen ? 'Exit Full Screen' : 'Full Screen'}
             >
               {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
@@ -424,7 +343,7 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
             <button
               type="button"
               onClick={handleModalClose}
-              className="p-2 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+              className="p-2.5 text-indigo-100/80 hover:text-white bg-white/5 border border-white/10 hover:bg-white/10 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer"
               title="Close / Leave Meeting"
             >
               <X className="w-5 h-5" />
@@ -450,7 +369,7 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
         )}
 
         {/* Video Frame Body */}
-        <div className="flex-1 relative w-full h-full bg-black flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0 relative w-full bg-[#080D20] flex flex-col overflow-hidden p-2 sm:p-4">
           {isLoading && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-slate-950/90 text-slate-300 gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
@@ -473,9 +392,102 @@ export const JitsiMeetingModal: React.FC<JitsiMeetingModalProps> = ({
 
           <div
             ref={jitsiContainerRef}
-            className="w-full h-full flex-1 relative"
-            style={{ minHeight: '400px' }}
+            className="w-full min-h-0 flex-1 relative overflow-hidden rounded-xl border border-white/10 bg-black [&>iframe]:block [&>iframe]:rounded-xl"
           />
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0D1533] px-4 py-3 sm:px-6 sm:py-4">
+          <div className="hidden lg:block">
+            <p className="text-sm font-semibold text-white">Meeting controls</p>
+            <p className="mt-0.5 text-xs text-[#9290C3]">Your microphone, camera, and viewing preferences</p>
+          </div>
+          <div className="flex w-full flex-wrap items-center justify-between gap-3 lg:w-auto lg:justify-end">
+            {/* Direct Audio / Video Hardware Controls */}
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Mic Toggle + Live Audio Level Visualizer */}
+              <button
+                type="button"
+                onClick={handleToggleAudio} disabled={isLoading || !!errorMessage}
+                className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer ${
+                  isAudioMuted
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
+                }`}
+                aria-pressed={!isAudioMuted}
+                title={isAudioMuted ? 'Click to Unmute Microphone' : 'Click to Mute Microphone'}
+              >
+                {isAudioMuted ? (
+                  <MicOff className="w-3.5 h-3.5 text-rose-400" />
+                ) : (
+                  <Mic className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>{isAudioMuted ? 'Muted' : 'Mic On'}</span>
+
+              </button>
+
+              {/* Camera Toggle */}
+              <button
+                type="button"
+                onClick={handleToggleVideo} disabled={isLoading || !!errorMessage}
+                className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer ${
+                  isVideoMuted
+                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30'
+                    : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30'
+                }`}
+                aria-pressed={!isVideoMuted}
+                title={isVideoMuted ? 'Click to Start Camera' : 'Click to Stop Camera'}
+              >
+                {isVideoMuted ? (
+                  <VideoOff className="w-3.5 h-3.5 text-rose-400" />
+                ) : (
+                  <Video className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>{isVideoMuted ? 'Camera Off' : 'Camera On'}</span>
+              </button>
+
+              {/* Speaker Output Test Tone */}
+              <button
+                type="button"
+                onClick={handlePlaySpeakerTest}
+                className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer"
+                title="Test Speakers: Plays a gentle 3-tone chime"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-blue-400" />
+                <span className="hidden md:inline">Test Sound</span>
+              </button>
+
+              {/* Layout Switcher */}
+              <button
+                type="button"
+                onClick={handleToggleTileView}
+                disabled={isLoading || !!errorMessage}
+                aria-pressed={isTileView}
+                className={`inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 cursor-pointer ${
+                  isTileView
+                    ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-500/30'
+                    : 'bg-slate-800 text-slate-300 border border-slate-700 hover:bg-slate-700'
+                }`}
+                title={isTileView ? 'Tile Grid Active' : 'Switch to Tile Grid View'}
+              >
+                <LayoutGrid className="w-3.5 h-3.5 text-indigo-400" />
+                <span className="hidden lg:inline">{isTileView ? 'Grid' : 'Speaker'}</span>
+              </button>
+            </div>
+
+            {isHost && meetingData?.status === 'live' && (
+              <Button
+                variant="danger"
+                size="sm"
+                onClick={handleEndMeeting}
+                isLoading={isEnding}
+                className="min-h-[38px] rounded-xl px-4"
+                leftIcon={<PhoneOff className="w-3.5 h-3.5" />}
+              >
+                End for Everyone
+              </Button>
+            )}
+
+          </div>
         </div>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { recordNotificationActivities } from '../notifications/notification.service.js';
 import { Request, Response, NextFunction } from 'express';
 import { chatService } from './chat.service.js';
 import { realtimeChat } from '../../lib/ws.js';
@@ -55,6 +56,7 @@ export class ChatController {
   async createGroupChat(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const room = await chatService.createGroupChat(req.ctx!, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'GROUP_CREATED', entity: 'CHAT_ROOM', entityId: room.id }]);
       res.status(201).json({
         success: true,
         message: 'Group chat created successfully.',
@@ -92,6 +94,7 @@ export class ChatController {
   async sendMessage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const message = await chatService.sendMessage(req.ctx!, req.params.roomId, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'MESSAGE_SENT', entity: 'CHAT_ROOM', entityId: req.params.roomId }]);
       res.status(201).json({
         success: true,
         data: message,
@@ -142,6 +145,7 @@ export class ChatController {
   async addParticipants(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await chatService.addParticipants(req.ctx!, req.params.roomId, req.body.memberIds);
+      await recordNotificationActivities(req.ctx!, [{ action: 'GROUP_UPDATED', entity: 'CHAT_ROOM', entityId: req.params.roomId }]);
       res.status(200).json({
         success: true,
         message: 'Participants added successfully.',
@@ -155,6 +159,7 @@ export class ChatController {
   async removeParticipant(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await chatService.removeParticipant(req.ctx!, req.params.roomId, req.params.userId);
+      await recordNotificationActivities(req.ctx!, [{ action: 'GROUP_UPDATED', entity: 'CHAT_ROOM', entityId: req.params.roomId }]);
       res.status(200).json({
         success: true,
         message: 'Participant removed successfully.',

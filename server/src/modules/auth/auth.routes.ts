@@ -1,3 +1,4 @@
+import { readAccessNotice } from '../../lib/accessNotice.js';
 import { Router } from 'express';
 import multer from 'multer';
 import { authController } from './auth.controller.js';
@@ -48,6 +49,14 @@ router.post(
   validateRequest({ body: loginSchema }),
   authController.login
 );
+
+router.post('/access-notice', async (req, res, next) => {
+  try {
+    if (typeof req.body?.token !== 'string' || req.body.token.length > 4096) { res.status(400).json({ success: false }); return; }
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ success: true, data: await readAccessNotice(req.body.token) });
+  } catch (error) { next(error); }
+});
 
 router.post('/refresh', authController.refresh);
 

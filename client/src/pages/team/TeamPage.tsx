@@ -1,4 +1,6 @@
-import React, { useState, useRef, useEffect } from 'react';
+import { StyledDropdown } from '../../components/ui/StyledDropdown.js';
+import { useSearchParams } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,7 +17,7 @@ import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
 import { RoleBadge, PortalStatusBadge } from '../../components/ui/Badge.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { Pagination } from '../../components/ui/Pagination.js';
-import { formatDate, getFriendlyErrorMessage, cn } from '../../lib/utils.js';
+import { formatDate, getFriendlyErrorMessage } from '../../lib/utils.js';
 import {
   Users,
   Search,
@@ -23,9 +25,6 @@ import {
   MailPlus,
   Plus,
   Pencil,
-  FolderKanban,
-  ChevronDown,
-  Check,
 } from 'lucide-react';
 
 const teamMemberFormSchema = z.object({
@@ -52,13 +51,21 @@ export const TeamPage: React.FC = () => {
   const queryClient = useQueryClient();
 
   const [search, setSearch] = useState('');
-  const [activeTab, setActiveTab] = useState<'MEMBERS' | 'INVITED'>('MEMBERS');
+  const [activeTab, setActiveTab] = useState<'ALL' | 'MEMBERS' | 'INVITED'>(currentRole === 'OWNER' ? 'ALL' : 'MEMBERS');
   const [membersPage, setMembersPage] = useState(1);
   const [invitesPage, setInvitesPage] = useState(1);
   const pageSize = 10;
 
   // Modals
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
+  useEffect(() => {
+    if (currentRole !== 'OWNER' || searchParams.get('action') !== 'add') return;
+    setIsInviteModalOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    setSearchParams(next, { replace: true });
+  }, [currentRole, searchParams, setSearchParams]);
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [memberToEdit, setMemberToEdit] = useState<OrgMember | null>(null);
   const [memberToRemove, setMemberToRemove] = useState<OrgMember | null>(null);
@@ -92,12 +99,6 @@ export const TeamPage: React.FC = () => {
     queryFn: () => api.get<{ data: Project[] }>('/projects?limit=100'),
     enabled: isInviteModalOpen || isEditModalOpen,
   });
-
-  const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
-  const projectDropdownRef = useRef<HTMLDivElement>(null);
-
-  const [isEditProjectDropdownOpen, setIsEditProjectDropdownOpen] = useState(false);
-  const editProjectDropdownRef = useRef<HTMLDivElement>(null);
 
   // Add Member Form
   const {
@@ -139,36 +140,6 @@ export const TeamPage: React.FC = () => {
 
   const editSelectedProjectIds = watchEdit('projectIds') || [];
 
-  // Toggle helpers for multi-select projects
-  const handleToggleProject = (id: string) => {
-    const current = selectedProjectIds || [];
-    const next = current.includes(id)
-      ? current.filter((pid) => pid !== id)
-      : [...current, id];
-    setValue('projectIds', next, { shouldValidate: true });
-    setValue('projectId', next[0] || '', { shouldValidate: true });
-  };
-
-  const handleClearProjects = () => {
-    setValue('projectIds', [], { shouldValidate: true });
-    setValue('projectId', '', { shouldValidate: true });
-  };
-
-  const handleToggleEditProject = (id: string) => {
-    const current = editSelectedProjectIds || [];
-    const next = current.includes(id)
-      ? current.filter((pid) => pid !== id)
-      : [...current, id];
-    setValueEdit('projectIds', next, { shouldValidate: true });
-    setValueEdit('projectId', next[0] || '', { shouldValidate: true });
-  };
-
-  const handleClearEditProjects = () => {
-    setValueEdit('projectIds', [], { shouldValidate: true });
-    setValueEdit('projectId', '', { shouldValidate: true });
-  };
-
-  // Open edit modal helper
   const handleOpenEditModal = (member: OrgMember) => {
     setMemberToEdit(member);
     const initialProjectIds: string[] = (member.projectIds && member.projectIds.length > 0)
@@ -181,27 +152,8 @@ export const TeamPage: React.FC = () => {
       projectId: initialProjectIds[0] || '',
       projectIds: initialProjectIds,
     });
-    setIsEditProjectDropdownOpen(false);
     setIsEditModalOpen(true);
   };
-
-  // Click outside listener for project dropdowns
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (projectDropdownRef.current && !projectDropdownRef.current.contains(e.target as Node)) {
-        setIsProjectDropdownOpen(false);
-      }
-      if (editProjectDropdownRef.current && !editProjectDropdownRef.current.contains(e.target as Node)) {
-        setIsEditProjectDropdownOpen(false);
-      }
-    };
-    if (isProjectDropdownOpen || isEditProjectDropdownOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isProjectDropdownOpen, isEditProjectDropdownOpen]);
 
   // Mutations
   const createInviteMutation = useMutation({
@@ -300,39 +252,55 @@ export const TeamPage: React.FC = () => {
     return !search || name.includes(query) || email.includes(query);
   });
 
-  const totalMembersPages = Math.ceil(filteredMembers.length / pageSize) || 1;
-  const paginatedMembers = filteredMembers.slice((membersPage - 1) * pageSize, membersPage * pageSize);
+  // Joined membership wins over a stale invitation for the same email.
+  const joinedEmails = new Set(teamMembers.map(m => m.user.email?.trim().toLowerCase()));
+  const seenInviteEmails = new Set<string>();
+  const allPendingInvites = filteredInvites.filter(invite => {
+    const email = invite.email.trim().toLowerCase();
+    if (joinedEmails.has(email) || seenInviteEmails.has(email)) return false;
+    seenInviteEmails.add(email);
+    return true;
+  });
+  type TeamRow = { kind: 'member'; member: OrgMember } | { kind: 'invite'; invite: PendingInvite };
+  const memberRows: TeamRow[] = filteredMembers.map(member => ({ kind: 'member', member }));
+  const displayedRows: TeamRow[] = activeTab === 'ALL' && isOwner
+    ? [...memberRows, ...allPendingInvites.map(invite => ({ kind: 'invite' as const, invite }))]
+    : memberRows;
+  const allTeamCount = teamMembers.length + teamInvites.filter(invite => !joinedEmails.has(invite.email.trim().toLowerCase())).filter((invite, index, list) => list.findIndex(other => other.email.trim().toLowerCase() === invite.email.trim().toLowerCase()) === index).length;
+  const totalMembersPages = Math.ceil(displayedRows.length / pageSize) || 1;
+  const paginatedTeamRows = displayedRows.slice((membersPage - 1) * pageSize, membersPage * pageSize);
 
   const totalInvitesPages = Math.ceil(filteredInvites.length / pageSize) || 1;
   const paginatedInvites = filteredInvites.slice((invitesPage - 1) * pageSize, invitesPage * pageSize);
 
-  const projects = projectsData?.data || [];
+  const projects: Project[] = Array.isArray(projectsData) ? projectsData : projectsData?.data || [];
 
   return (
     <div className="space-y-6 pb-10">
       {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#15183F] to-[#1B1A55] p-6 sm:p-8">
+        <div aria-hidden="true" className="absolute -right-24 -top-40 w-96 h-96 rounded-full border-[48px] border-white/[0.025] pointer-events-none" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
           <div className="space-y-1.5 max-w-xl">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
               Team Members
             </h1>
-            <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
-              Manage your workspace team members, invitations, and access permissions in one place.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Bring the right people together. Keep your team, invitations, and project access organized in one place.
             </p>
           </div>
 
           {isOwner && (
             <div className="flex items-center gap-3">
               <Button
-                variant="primary"
+                variant="secondary"
                 size="md"
                 onClick={() => {
                   reset({ name: '', email: '', phone: '', projectId: '', projectIds: [] });
                   setIsInviteModalOpen(true);
                 }}
                 leftIcon={<Plus className="w-4 h-4" />}
-                className="bg-[#535C91] hover:bg-[#434b7a] text-white font-bold shadow-md shadow-[#070F2B]/60 px-5 py-2.5 rounded-xl cursor-pointer font-heading border border-[#535C91]/60"
+                className="bg-white hover:bg-indigo-50 text-[#1B1A55] font-bold px-5 py-3 rounded-xl cursor-pointer border-white"
               >
                 Add Team Member
               </Button>
@@ -342,12 +310,13 @@ export const TeamPage: React.FC = () => {
       </div>
 
       {/* 2. Filter Toolbar - Pure White Surface */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-white border border-slate-200/90 rounded-2xl shadow-md shadow-slate-200/80">
+      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl shadow-sm">
         <div className="relative w-full sm:w-96">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search team members by name or email..."
+            placeholder={activeTab === 'INVITED' ? 'Search invitations...' : 'Search team members...'}
+            aria-label={activeTab === 'INVITED' ? 'Search invitations' : 'Search team members'}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -360,11 +329,14 @@ export const TeamPage: React.FC = () => {
 
         <div className="flex items-center gap-1.5 p-1 bg-slate-100 rounded-xl border border-slate-200/80 w-full sm:w-auto overflow-x-auto no-scrollbar">
           {[
+            ...(isOwner ? [{ key: 'ALL', label: `All Team (${allTeamCount})` }] : []),
             { key: 'MEMBERS', label: `Team Members (${teamMembers.length})` },
             ...(isOwner ? [{ key: 'INVITED', label: `Pending Invites (${teamInvites.length})` }] : []),
           ].map((tab) => (
             <button
               key={tab.key}
+              type="button"
+              aria-pressed={activeTab === tab.key}
               onClick={() => {
                 setActiveTab(tab.key as any);
                 setMembersPage(1);
@@ -387,11 +359,11 @@ export const TeamPage: React.FC = () => {
         <ErrorState error={membersError} onRetry={refetchMembers} />
       ) : activeTab === 'INVITED' ? (
         /* Pending Invites View */
-        <div key="INVITED" className="tab-transition w-full rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-md shadow-slate-200/80 min-h-[380px] flex flex-col justify-between">
+        <div key="INVITED" className="tab-transition w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col">
           <div className="w-full overflow-x-auto overflow-y-auto no-scrollbar max-h-[500px]">
             <table className="w-full min-w-[850px] table-fixed text-left border-collapse">
-              <thead className="bg-[#070F2B] border-b border-[#1B1A55] sticky top-0 z-10 shadow-xs">
-                <tr className="text-[11px] font-bold text-slate-100 uppercase tracking-wider font-heading">
+              <thead className="bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
+                <tr className="text-[10px] font-bold text-[#535C91] uppercase tracking-wider font-heading">
                   <th className="w-[36%] px-5 py-4">Invitee</th>
                   <th className="w-[18%] px-4 py-4">Role</th>
                   <th className="w-[18%] px-4 py-4">Status</th>
@@ -455,14 +427,14 @@ export const TeamPage: React.FC = () => {
                       : (invite.email?.[0] || 'U').toUpperCase();
 
                     return (
-                      <tr key={invite.id} className="hover:bg-slate-50/80 transition-colors">
+                      <tr key={invite.id} className="hover:bg-indigo-50/30 transition-colors">
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1B1A55] to-[#535C91] text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm border border-[#535C91]/30">
+                            <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-[#535C91] font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm border border-[#535C91]/30">
                               {initials}
                             </div>
                             <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate">
+                              <div className="font-semibold text-sm text-slate-800 truncate">
                                 {invite.name || <span className="text-slate-400 italic">No name provided</span>}
                               </div>
                               <div className="text-[11px] text-slate-500 truncate">
@@ -500,7 +472,7 @@ export const TeamPage: React.FC = () => {
             </table>
           </div>
 
-          {filteredInvites.length > 0 && (
+          {filteredInvites.length > pageSize && (
             <div className="border-t border-slate-100 px-4 py-2 bg-slate-50/50">
               <Pagination
                 currentPage={invitesPage}
@@ -513,11 +485,11 @@ export const TeamPage: React.FC = () => {
         </div>
       ) : (
         /* Team Members View */
-        <div key="MEMBERS" className="tab-transition w-full rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-md shadow-slate-200/80 min-h-[380px] flex flex-col justify-between">
+        <div key="MEMBERS" className="tab-transition w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm flex flex-col">
           <div className="w-full overflow-x-auto overflow-y-auto no-scrollbar max-h-[500px]">
             <table className="w-full min-w-[850px] table-fixed text-left border-collapse">
-              <thead className="bg-[#070F2B] border-b border-[#1B1A55] sticky top-0 z-10 shadow-xs">
-                <tr className="text-[11px] font-bold text-slate-100 uppercase tracking-wider font-heading">
+              <thead className="bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
+                <tr className="text-[10px] font-bold text-[#535C91] uppercase tracking-wider font-heading">
                   {isOwner ? (
                     <>
                       <th className="w-[22%] px-5 py-4">User</th>
@@ -538,7 +510,7 @@ export const TeamPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
-                {isLoadingMembers ? (
+                {isLoadingMembers || (activeTab === 'ALL' && isLoadingInvites) ? (
                   Array.from({ length: 4 }).map((_, idx) => (
                     <tr key={`member-skel-${idx}`} className="animate-pulse">
                       <td className="px-5 py-4">
@@ -568,7 +540,7 @@ export const TeamPage: React.FC = () => {
                       )}
                     </tr>
                   ))
-                ) : filteredMembers.length === 0 ? (
+                ) : displayedRows.length === 0 ? (
                   <tr>
                     <td colSpan={isOwner ? 6 : 4} className="py-16 text-center">
                       <div className="flex flex-col items-center justify-center space-y-3 max-w-sm mx-auto">
@@ -603,15 +575,28 @@ export const TeamPage: React.FC = () => {
                     </td>
                   </tr>
                 ) : (
-                  paginatedMembers.map((member) => {
+                  paginatedTeamRows.map((row) => {
+                    if (row.kind === 'invite') {
+                      const invite = row.invite;
+                      const initials = invite.name?.split(' ').map(part => part[0]).slice(0, 2).join('').toUpperCase() || invite.email[0].toUpperCase();
+                      return <tr key={`invite-${invite.id}`} className="hover:bg-indigo-50/30 transition-colors">
+                        <td className="px-5 py-4"><div className="flex items-center gap-3"><div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-[#535C91] font-bold text-sm flex items-center justify-center shrink-0">{initials}</div><span className="font-semibold text-sm text-slate-800 truncate">{invite.name || 'Invited member'}</span></div></td>
+                        <td className="px-4 py-4 text-slate-500 truncate" title={invite.email}>{invite.email}</td>
+                        <td className="px-4 py-4"><RoleBadge role={invite.role} /></td>
+                        <td className="px-4 py-4"><PortalStatusBadge status="INVITED" /></td>
+                        <td className="px-4 py-4 text-slate-400 text-[11px]">Not joined yet</td>
+                        <td className="px-5 py-4 text-right"><button type="button" aria-label="Revoke Invitation" title="Revoke Invitation" onClick={() => setInviteToRevoke(invite)} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50"><Trash2 className="w-4 h-4" /></button></td>
+                      </tr>;
+                    }
+                    const member = row.member;
                     const initials = `${member.user?.firstName?.[0] || ''}${member.user?.lastName?.[0] || ''}`.toUpperCase() || 'U';
                     const joinedDate = member.createdAt || (member as any).joinedAt || (member.user as any)?.createdAt;
 
                     return (
-                      <tr key={member.id} className="hover:bg-slate-50/80 transition-colors group">
+                      <tr key={member.id} className="hover:bg-indigo-50/30 transition-colors group">
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="relative w-9 h-9 rounded-xl overflow-hidden bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                            <div className="relative w-11 h-11 rounded-2xl overflow-hidden bg-indigo-50 border border-indigo-100 text-[#535C91] font-extrabold text-sm flex items-center justify-center shrink-0 shadow-sm">
                               {initials}
                               {member.user?.avatarUrl && (
                                 <img
@@ -624,13 +609,13 @@ export const TeamPage: React.FC = () => {
                               )}
                             </div>
                             <div className="min-w-0">
-                              <div className="font-bold text-slate-900 truncate">
+                              <div className="font-semibold text-sm text-slate-800 truncate">
                                 {member.user?.firstName} {member.user?.lastName}
                               </div>
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-4 text-slate-600 font-medium truncate">{member.user?.email}</td>
+                        <td className="px-4 py-4 text-slate-500 truncate"><span title={member.user?.email}>{member.user?.email}</span></td>
                         <td className="px-4 py-4">
                           <RoleBadge role={member.role} />
                         </td>
@@ -638,7 +623,7 @@ export const TeamPage: React.FC = () => {
                           <PortalStatusBadge status="ACTIVE" hasPortalAccess={true} />
                         </td>
                         {isOwner && (
-                          <td className="px-4 py-4 text-slate-600">{formatDate(joinedDate)}</td>
+                          <td className="px-4 py-4 text-slate-500 text-[11px]">{formatDate(joinedDate)}</td>
                         )}
                         {isOwner && (
                           <td className="px-5 py-4 text-right">
@@ -665,7 +650,7 @@ export const TeamPage: React.FC = () => {
                                   </button>
                                 </>
                               ) : (
-                                <span className="text-xs text-slate-400 font-semibold italic pr-1">Workspace Owner</span>
+                                <span className="text-[11px] text-slate-400 font-medium pr-1">Account owner</span>
                               )}
                             </div>
                           </td>
@@ -678,12 +663,12 @@ export const TeamPage: React.FC = () => {
             </table>
           </div>
 
-          {filteredMembers.length > 0 && (
+          {displayedRows.length > pageSize && (
             <div className="border-t border-slate-100 px-4 py-2 bg-slate-50/50">
               <Pagination
                 currentPage={membersPage}
                 totalPages={totalMembersPages}
-                totalItems={filteredMembers.length}
+                totalItems={displayedRows.length}
                 onPageChange={setMembersPage}
               />
             </div>
@@ -726,137 +711,23 @@ export const TeamPage: React.FC = () => {
               {...register('phone')}
             />
 
-            {/* Custom Multi-Select Project Assignment Dropdown */}
-            <div className="space-y-1.5" ref={projectDropdownRef}>
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase">
-                  Assigned Projects (Optional)
-                </label>
-                {selectedProjectIds.length > 0 && (
-                  <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                    {selectedProjectIds.length} {selectedProjectIds.length === 1 ? 'project' : 'projects'} selected
-                  </span>
-                )}
-              </div>
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setIsProjectDropdownOpen(!isProjectDropdownOpen)}
-                  className={cn(
-                    "w-full flex items-center justify-between px-3.5 py-2.5 bg-white border rounded-xl text-sm font-medium transition-all text-left cursor-pointer",
-                    "focus:outline-none focus:ring-4 focus:ring-blue-500/15",
-                    isProjectDropdownOpen
-                      ? "border-blue-600 ring-4 ring-blue-500/15"
-                      : "border-slate-300 hover:border-slate-400"
-                  )}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                    <div className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                      <FolderKanban className="w-3.5 h-3.5 text-blue-600" />
-                    </div>
-                    {selectedProjectIds.length === 0 ? (
-                      <span className="text-slate-400 text-sm">Select projects (Optional)</span>
-                    ) : selectedProjectIds.length === 1 ? (
-                      <span className="truncate text-sm text-slate-900 font-semibold">
-                        {projects.find((p) => p.id === selectedProjectIds[0])?.name || 'Assigned Project'}
-                        {projects.find((p) => p.id === selectedProjectIds[0])?.client && (
-                          <span className="text-slate-400 font-normal ml-1">
-                            ({projects.find((p) => p.id === selectedProjectIds[0])?.client?.name})
-                          </span>
-                        )}
-                      </span>
-                    ) : (
-                      <span className="truncate text-sm text-slate-900 font-semibold">
-                        {projects.find((p) => p.id === selectedProjectIds[0])?.name}{' '}
-                        <span className="text-blue-600 font-bold">
-                          +{selectedProjectIds.length - 1} more
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                  <ChevronDown
-                    className={cn(
-                      "w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200",
-                      isProjectDropdownOpen && "rotate-180 text-blue-600"
-                    )}
-                  />
-                </button>
-
-                {isProjectDropdownOpen && (
-                  <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-2 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
-                    <div className="flex items-center justify-between px-2 py-1 mb-1 text-[11px] text-slate-500 border-b border-slate-100 pb-1.5">
-                      <span className="font-semibold uppercase tracking-wider">Select projects (multi-select)</span>
-                      {selectedProjectIds.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={handleClearProjects}
-                          className="text-rose-500 hover:text-rose-700 font-semibold cursor-pointer transition"
-                        >
-                          Clear all
-                        </button>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={handleClearProjects}
-                      className={cn(
-                        "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer mb-1",
-                        selectedProjectIds.length === 0
-                          ? "bg-blue-50 text-blue-700 font-semibold"
-                          : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                      )}
-                    >
-                      <span className="italic">No project assigned</span>
-                      {selectedProjectIds.length === 0 && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                    </button>
-
-                    {projects.length > 0 && <div className="h-px bg-slate-100 my-1" />}
-
-                    {projects.map((p) => {
-                      const isSelected = selectedProjectIds.includes(p.id);
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          onClick={() => handleToggleProject(p.id)}
-                          className={cn(
-                            "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer my-0.5",
-                            isSelected
-                              ? "bg-blue-50 text-blue-800 font-semibold border border-blue-200/60"
-                              : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                          )}
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                            <div
-                              className={cn(
-                                "w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
-                                isSelected
-                                  ? "bg-blue-600 border-blue-600 text-white"
-                                  : "border-slate-300 bg-white"
-                              )}
-                            >
-                              {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-                            <FolderKanban className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                            <span className="truncate">{p.name}</span>
-                            {p.client && (
-                              <span className="text-[11px] text-slate-400 font-normal shrink-0">
-                                ({p.client.name})
-                              </span>
-                            )}
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase">Assigned Projects (Optional)</label>
+              <StyledDropdown
+                portal
+                label="Assigned projects"
+                values={selectedProjectIds}
+                onValuesChange={values => {
+                  setValue('projectIds', values, { shouldValidate: true });
+                  setValue('projectId', values[0] || '', { shouldValidate: true });
+                }}
+                options={[{ value: '', label: 'No project assigned' }, ...projects.map(project => ({ value: project.id, label: project.client?.name ? `${project.name} (${project.client.name})` : project.name }))]}
+              />
             </div>
           </div>
 
           <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-600">
-            Assigned Role: <strong className="text-slate-900 font-bold">MEMBER</strong> (Collaborator with access to clients, projects, and invoices).
+            Assigned Role: <strong className="text-slate-900 font-bold">MEMBER</strong> (Collaborator with access to assigned projects and tasks).
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
@@ -931,133 +802,19 @@ export const TeamPage: React.FC = () => {
                 {...registerEdit('phone')}
               />
 
-              {/* Custom Multi-Select Project Assignment Dropdown */}
-              <div className="space-y-1.5" ref={editProjectDropdownRef}>
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase">
-                    Assigned Projects
-                  </label>
-                  {editSelectedProjectIds.length > 0 && (
-                    <span className="text-[11px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
-                      {editSelectedProjectIds.length} {editSelectedProjectIds.length === 1 ? 'project' : 'projects'} selected
-                    </span>
-                  )}
-                </div>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditProjectDropdownOpen(!isEditProjectDropdownOpen)}
-                    className={cn(
-                      "w-full flex items-center justify-between px-3.5 py-2.5 bg-white border rounded-xl text-sm font-medium transition-all text-left cursor-pointer",
-                      "focus:outline-none focus:ring-4 focus:ring-blue-500/15",
-                      isEditProjectDropdownOpen
-                        ? "border-blue-600 ring-4 ring-blue-500/15"
-                        : "border-slate-300 hover:border-slate-400"
-                    )}
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                      <div className="w-6 h-6 rounded-lg bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                        <FolderKanban className="w-3.5 h-3.5 text-blue-600" />
-                      </div>
-                      {editSelectedProjectIds.length === 0 ? (
-                        <span className="text-slate-400 text-sm">No project assigned</span>
-                      ) : editSelectedProjectIds.length === 1 ? (
-                        <span className="truncate text-sm text-slate-900 font-semibold">
-                          {projects.find((p) => p.id === editSelectedProjectIds[0])?.name || 'Assigned Project'}
-                          {projects.find((p) => p.id === editSelectedProjectIds[0])?.client && (
-                            <span className="text-slate-400 font-normal ml-1">
-                              ({projects.find((p) => p.id === editSelectedProjectIds[0])?.client?.name})
-                            </span>
-                          )}
-                        </span>
-                      ) : (
-                        <span className="truncate text-sm text-slate-900 font-semibold">
-                          {projects.find((p) => p.id === editSelectedProjectIds[0])?.name}{' '}
-                          <span className="text-blue-600 font-bold">
-                            +{editSelectedProjectIds.length - 1} more
-                          </span>
-                        </span>
-                      )}
-                    </div>
-                    <ChevronDown
-                      className={cn(
-                        "w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200",
-                        isEditProjectDropdownOpen && "rotate-180 text-blue-600"
-                      )}
-                    />
-                  </button>
-
-                  {isEditProjectDropdownOpen && (
-                    <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-2 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
-                      <div className="flex items-center justify-between px-2 py-1 mb-1 text-[11px] text-slate-500 border-b border-slate-100 pb-1.5">
-                        <span className="font-semibold uppercase tracking-wider">Select projects (multi-select)</span>
-                        {editSelectedProjectIds.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={handleClearEditProjects}
-                            className="text-rose-500 hover:text-rose-700 font-semibold cursor-pointer transition"
-                          >
-                            Clear all
-                          </button>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleClearEditProjects}
-                        className={cn(
-                          "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer mb-1",
-                          editSelectedProjectIds.length === 0
-                            ? "bg-blue-50 text-blue-700 font-semibold"
-                            : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                        )}
-                      >
-                        <span className="italic">No project assigned</span>
-                        {editSelectedProjectIds.length === 0 && <Check className="w-4 h-4 text-blue-600 shrink-0" />}
-                      </button>
-
-                      {projects.length > 0 && <div className="h-px bg-slate-100 my-1" />}
-
-                      {projects.map((p) => {
-                        const isSelected = editSelectedProjectIds.includes(p.id);
-                        return (
-                          <button
-                            key={p.id}
-                            type="button"
-                            onClick={() => handleToggleEditProject(p.id)}
-                            className={cn(
-                              "w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left cursor-pointer my-0.5",
-                              isSelected
-                                ? "bg-blue-50 text-blue-800 font-semibold border border-blue-200/60"
-                                : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                            )}
-                          >
-                            <div className="flex items-center gap-2.5 min-w-0 pr-2">
-                              <div
-                                className={cn(
-                                  "w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors",
-                                  isSelected
-                                    ? "bg-blue-600 border-blue-600 text-white"
-                                    : "border-slate-300 bg-white"
-                                )}
-                              >
-                                {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                              </div>
-                              <FolderKanban className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                              <span className="truncate">{p.name}</span>
-                              {p.client && (
-                                <span className="text-[11px] text-slate-400 font-normal shrink-0">
-                                  ({p.client.name})
-                                </span>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-              </div>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase">Assigned Projects</label>
+              <StyledDropdown
+                portal
+                label="Edit assigned projects"
+                values={editSelectedProjectIds}
+                onValuesChange={values => {
+                  setValueEdit('projectIds', values, { shouldValidate: true });
+                  setValueEdit('projectId', values[0] || '', { shouldValidate: true });
+                }}
+                options={[{ value: '', label: 'No project assigned' }, ...projects.map(project => ({ value: project.id, label: project.client?.name ? `${project.name} (${project.client.name})` : project.name }))]}
+              />
+            </div>
             </div>
 
             <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">

@@ -24,6 +24,9 @@ import {
   Trash2,
   FileText,
   Calculator,
+  StickyNote,
+  Receipt,
+  Sparkles,
 } from 'lucide-react';
 
 const invoiceItemSchema = z.object({
@@ -179,27 +182,6 @@ export const InvoiceFormPage: React.FC = () => {
     }
   }, [selectedProject, isEditing, getValues, setValue, due30Str, todayStr]);
 
-  const handleApplyProjectBudget = () => {
-    if (!selectedProject) return;
-    if (selectedProject.budget) {
-      setValue('items.0.description', `${selectedProject.name} - Project Deliverables`);
-      setValue('items.0.qty', 1);
-      setValue('items.0.rate', Number(selectedProject.budget));
-    }
-    if (selectedProject.deadline) {
-      const formattedDeadline = selectedProject.deadline.split('T')[0];
-      setValue('dueDate', formattedDeadline);
-      if (selectedProject.createdAt) {
-        const formattedCreatedAt = selectedProject.createdAt.split('T')[0];
-        if (new Date(formattedCreatedAt) <= new Date(formattedDeadline)) {
-          setValue('issueDate', formattedCreatedAt);
-        } else {
-          setValue('issueDate', formattedDeadline);
-        }
-      }
-    }
-  };
-
   useEffect(() => {
     if (existingInvoice) {
       reset({
@@ -251,7 +233,9 @@ export const InvoiceFormPage: React.FC = () => {
     onSuccess: (savedInvoice) => {
       success(isEditing ? 'Invoice updated successfully' : 'Invoice created successfully');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['organization', 'current'] });
+      queryClient.invalidateQueries({ queryKey: ['invoice', savedInvoice.id] });
       navigate(`/invoices/${savedInvoice.id}`);
     },
     onError: (err) => {
@@ -283,82 +267,175 @@ export const InvoiceFormPage: React.FC = () => {
   const projectOptions = projects.map((project) => ({ value: project.id, label: project.name }));
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
+    <div className="space-y-6 pb-8 animate-in fade-in duration-200">
       {/* Header */}
       <div className="space-y-4">
-        <Link to={isEditing ? `/invoices/${id}` : '/invoices'} className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
-          <ArrowLeft className="w-4 h-4" />{isEditing ? 'Back to Invoice' : 'Back to Invoices'}
+        <Link
+          to={isEditing ? `/invoices/${id}` : '/invoices'}
+          className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 shadow-sm hover:border-indigo-200 hover:text-[#535C91] transition"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>{isEditing ? 'Back to Invoice' : 'Back to Invoices'}</span>
         </Link>
-        <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-8 text-white shadow-sm flex items-start gap-4">
-          <div className="rounded-xl bg-[#1B1A55] border border-[#535C91]/40 p-3"><FileText className="w-6 h-6 text-[#9290C3]" /></div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight">{isEditing ? `Edit Invoice ${existingInvoice?.number || ''}` : 'Create New Invoice'}</h1>
-            <p className="mt-2 text-sm text-slate-300">Choose a client, add your services, and review the total before saving.</p>
+
+        <div className="rounded-2xl bg-gradient-to-br from-[#070F2B] via-[#0c163d] to-[#1B1A55] border border-[#1B1A55] p-6 sm:p-7 text-white shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+          <div className="flex items-start gap-4">
+            <div className="rounded-2xl bg-[#1B1A55] border border-[#535C91]/50 p-3.5 shadow-inner shrink-0">
+              <FileText className="w-6 h-6 text-[#9290C3]" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight font-heading text-white">
+                  {isEditing ? `Edit Invoice ${existingInvoice?.number || ''}` : 'Create New Invoice'}
+                </h1>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#535C91]/30 text-[#9290C3] border border-[#535C91]/40">
+                  {isEditing ? 'Editing' : 'New Draft'}
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
+                Choose a client, add your services, and review the total before saving.
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
         {/* Invoice Metadata Box */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <FileText className="w-4 h-4 text-blue-600" />
-            General Information
-          </h2>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-800">Select Client <span className="text-rose-500">*</span></label>
-              <Controller name="clientId" control={control} render={({ field }) => (
-                <StyledDropdown label="Select Client" value={field.value} disabled={mutation.isPending} onChange={(value) => { field.onChange(value); setValue('projectId', null, { shouldDirty: true }); }} options={[{ value: '', label: 'Choose a client...' }, ...clientOptions]} />
-              )} />
-              {errors.clientId && <p role="alert" className="text-xs text-rose-500">{errors.clientId.message}</p>}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#1B1A55]/10 text-[#1B1A55] flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">General Information</h2>
+                <p className="text-[11px] text-slate-500">Select the recipient client, optional project, and billing dates.</p>
+              </div>
             </div>
-            <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-slate-800">Linked Project <span className="text-slate-400 font-medium">(optional)</span></label>
-              <Controller name="projectId" control={control} render={({ field }) => (
-                <StyledDropdown label="Linked Project" value={field.value || ''} onChange={field.onChange} disabled={!watchedClientId || mutation.isPending} options={[{ value: '', label: 'None / Standalone' }, ...projectOptions]} />
-              )} />
-              {!watchedClientId && <p className="text-[11px] text-slate-500">Choose a client to see their projects.</p>}
-              {errors.projectId && <p role="alert" className="text-xs text-rose-500">{errors.projectId.message}</p>}
-            </div>
+            <span className="hidden sm:inline-flex text-[11px] font-semibold text-slate-500 bg-white px-2.5 py-1 rounded-lg border border-slate-200">
+              Client &amp; Dates
+            </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <Controller name="issueDate" control={control} render={({ field }) => <DatePicker label="Issue Date" required value={field.value} onChange={field.onChange} error={errors.issueDate?.message} disabled={mutation.isPending} />} />
-            <div>
-              <Controller name="dueDate" control={control} render={({ field }) => <DatePicker label="Due Date" required value={field.value} onChange={field.onChange} error={errors.dueDate?.message} disabled={mutation.isPending} />} />
-              {selectedProject?.deadline && (
-                <p className="text-[11px] text-[#535C91] font-semibold mt-1">
-                  Synced with project deadline
-                </p>
-              )}
+          <div className="p-6 space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-800">
+                  Select Client <span className="text-rose-500">*</span>
+                </label>
+                <Controller
+                  name="clientId"
+                  control={control}
+                  render={({ field }) => (
+                    <StyledDropdown
+                      label="Select Client"
+                      value={field.value}
+                      disabled={mutation.isPending}
+                      onChange={(value) => {
+                        field.onChange(value);
+                        setValue('projectId', null, { shouldDirty: true });
+                      }}
+                      options={[{ value: '', label: 'Choose a client...' }, ...clientOptions]}
+                    />
+                  )}
+                />
+                {errors.clientId && (
+                  <p role="alert" className="text-xs text-rose-500 font-medium">{errors.clientId.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-800">
+                  Linked Project <span className="text-slate-400 font-medium">(optional)</span>
+                </label>
+                <Controller
+                  name="projectId"
+                  control={control}
+                  render={({ field }) => (
+                    <StyledDropdown
+                      label="Linked Project"
+                      value={field.value || ''}
+                      onChange={field.onChange}
+                      disabled={!watchedClientId || mutation.isPending}
+                      options={[{ value: '', label: 'None / Standalone' }, ...projectOptions]}
+                    />
+                  )}
+                />
+                {!watchedClientId && (
+                  <p className="text-[11px] text-slate-400">Choose a client to see their projects.</p>
+                )}
+                {errors.projectId && (
+                  <p role="alert" className="text-xs text-rose-500 font-medium">{errors.projectId.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1">
+              <Controller
+                name="issueDate"
+                control={control}
+                render={({ field }) => (
+                  <DatePicker
+                    label="Issue Date"
+                    required
+                    value={field.value}
+                    onChange={field.onChange}
+                    error={errors.issueDate?.message}
+                    disabled={mutation.isPending}
+                  />
+                )}
+              />
+              <div>
+                <Controller
+                  name="dueDate"
+                  control={control}
+                  render={({ field }) => (
+                    <DatePicker
+                      label="Due Date"
+                      required
+                      value={field.value}
+                      onChange={field.onChange}
+                      error={errors.dueDate?.message}
+                      disabled={mutation.isPending}
+                    />
+                  )}
+                />
+                {selectedProject?.deadline && (
+                  <p className="text-[11px] text-[#535C91] font-semibold mt-1.5 flex items-center gap-1">
+                    <Sparkles className="w-3 h-3" />
+                    Synced with project deadline
+                  </p>
+                )}
+              </div>
             </div>
           </div>
         </div>
 
         {/* Dynamic Line Items Section */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <h2 className="text-sm font-bold text-slate-900">Line Items</h2>
-              {selectedProject?.budget && (
-                <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full border border-slate-200">
-                  Project Budget: {formatMoney(Number(selectedProject.budget), currency)}
-                </span>
-              )}
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="w-8 h-8 rounded-xl bg-[#1B1A55]/10 text-[#1B1A55] flex items-center justify-center shrink-0">
+                <Receipt className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-sm font-bold text-slate-900">Line Items</h2>
+                  <span className="text-[11px] font-bold text-[#1B1A55] bg-[#1B1A55]/10 px-2 py-0.5 rounded-full">
+                    {fields.length} {fields.length === 1 ? 'item' : 'items'}
+                  </span>
+                  {selectedProject?.budget && (
+                    <span className="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
+                      Project Budget: {formatMoney(Number(selectedProject.budget), currency)}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500">Add deliverables, hours, or fixed-price services.</p>
+              </div>
             </div>
+
             <div className="flex items-center gap-2">
-              {selectedProject?.budget && (
-                <button
-                  type="button"
-                  onClick={handleApplyProjectBudget}
-                  className="text-xs font-bold text-[#535C91] hover:text-[#070F2B] bg-[#535C91]/10 hover:bg-[#535C91]/20 border border-[#535C91]/20 px-2.5 py-1.5 rounded-xl transition cursor-pointer"
-                  title="Auto-fill first line item with the project's total budget"
-                >
-                  Use Project Budget
-                </button>
-              )}
               <Button
                 type="button"
                 variant="secondary"
@@ -372,119 +449,143 @@ export const InvoiceFormPage: React.FC = () => {
             </div>
           </div>
 
-          {errors.items?.message && (
-            <p className="text-xs text-rose-500 font-medium">{errors.items.message}</p>
-          )}
+          <div className="p-6 space-y-3">
+            {errors.items?.message && (
+              <p className="text-xs text-rose-500 font-medium">{errors.items.message}</p>
+            )}
 
-          <div className="space-y-3">
-            {fields.map((field, index) => {
-              const itemTotal = liveTotals.items[index]?.amountFormatted || '0.00';
+            <div className="space-y-3">
+              {fields.map((field, index) => {
+                const itemTotal = liveTotals.items[index]?.amountFormatted || '0.00';
 
-              return (
-                <div
-                  key={field.id}
-                  className="flex flex-col sm:flex-row items-start sm:items-center gap-3 p-3 bg-slate-50 rounded-xl border border-slate-200"
-                >
-                  <div className="flex-1 w-full">
-                    <Input
-                      label="Description"
-                      placeholder="Service / Deliverable description..."
-                      error={errors.items?.[index]?.description?.message}
-                      {...register(`items.${index}.description`)}
-                    />
+                return (
+                  <div
+                    key={field.id}
+                    className="flex flex-col sm:flex-row items-start sm:items-end gap-3 p-4 bg-slate-50/70 hover:bg-slate-50 rounded-xl border border-slate-200/90 transition-colors"
+                  >
+                    <div className="hidden sm:flex items-center justify-center w-7 h-9 text-xs font-bold text-slate-400 shrink-0">
+                      #{index + 1}
+                    </div>
+
+                    <div className="flex-1 w-full">
+                      <Input
+                        label="Description"
+                        placeholder="Service / Deliverable description..."
+                        error={errors.items?.[index]?.description?.message}
+                        {...register(`items.${index}.description`)}
+                      />
+                    </div>
+
+                    <div className="w-full sm:w-28">
+                      <Input
+                        type="number"
+                        step="0.001"
+                        min="0.001"
+                        label="Quantity"
+                        placeholder="Qty"
+                        error={errors.items?.[index]?.qty?.message}
+                        {...register(`items.${index}.qty`)}
+                      />
+                    </div>
+
+                    <div className="w-full sm:w-32">
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        label={`Rate (${currency})`}
+                        placeholder="0.00"
+                        error={errors.items?.[index]?.rate?.message}
+                        {...register(`items.${index}.rate`)}
+                      />
+                    </div>
+
+                    <div className="w-full sm:w-32 flex sm:flex-col items-center sm:items-end justify-between sm:justify-end sm:h-[62px] sm:pb-2">
+                      <span className="text-xs text-slate-500 font-medium sm:mb-1">Amount</span>
+                      <span className="font-bold text-sm text-slate-900 tabular-nums">
+                        {formatMoney(Number(itemTotal.replace(/,/g, '')), currency)}
+                      </span>
+                    </div>
+
+                    <div className="shrink-0 self-end sm:pb-1">
+                      <button
+                        type="button"
+                        aria-label="Remove item"
+                        onClick={() => {
+                          if (fields.length > 1) remove(index);
+                        }}
+                        disabled={fields.length <= 1 || mutation.isPending}
+                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400 disabled:cursor-not-allowed transition cursor-pointer"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
-
-                  <div className="w-full sm:w-28">
-                    <Input
-                      type="number"
-                      step="0.001"
-                      min="0.001"
-                      label="Quantity"
-                      placeholder="Qty"
-                      error={errors.items?.[index]?.qty?.message}
-                      {...register(`items.${index}.qty`)}
-                    />
-                  </div>
-
-                  <div className="w-full sm:w-32">
-                    <Input
-                      type="number"
-                      step="0.01"
-                      min="0"
-                      label={`Rate (${currency})`}
-                      placeholder="0.00"
-                      error={errors.items?.[index]?.rate?.message}
-                      {...register(`items.${index}.rate`)}
-                    />
-                  </div>
-
-                  <div className="w-full sm:w-28 text-right font-bold text-sm text-slate-900 self-center">
-                    <span className="block text-xs text-slate-500 font-medium mb-2">Amount</span>
-                    {formatMoney(Number(itemTotal.replace(/,/g, '')), currency)}
-                  </div>
-
-                  <div className="shrink-0 self-center">
-                    <button
-                      type="button"
-                      aria-label="Remove item"
-                      onClick={() => {
-                        if (fields.length > 1) remove(index);
-                      }}
-                      disabled={fields.length <= 1 || mutation.isPending}
-                      className="p-2 text-slate-400 hover:text-rose-500 disabled:opacity-30 disabled:cursor-not-allowed transition"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
 
         {/* Financial Calculation & Live Estimate Box */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Notes & Terms */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4">
-            <Textarea
-              label="Notes to Client"
-              placeholder="Thank you for your business..."
-              rows={3}
-              error={errors.notes?.message}
-              {...register('notes')}
-            />
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#1B1A55]/10 text-[#1B1A55] flex items-center justify-center shrink-0">
+                <StickyNote className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Notes &amp; Terms</h3>
+                <p className="text-[11px] text-slate-500">Additional details shown on the client PDF.</p>
+              </div>
+            </div>
 
-            <Textarea
-              label="Terms & Conditions"
-              placeholder="Payment terms, bank details, wire instructions..."
-              rows={3}
-              error={errors.terms?.message}
-              {...register('terms')}
-            />
+            <div className="p-6 space-y-4 flex-1">
+              <Textarea
+                label="Notes to Client"
+                placeholder="Thank you for your business..."
+                rows={3}
+                error={errors.notes?.message}
+                {...register('notes')}
+              />
+
+              <Textarea
+                label="Terms & Conditions"
+                placeholder="Payment terms, bank details, wire instructions..."
+                rows={3}
+                error={errors.terms?.message}
+                {...register('terms')}
+              />
+            </div>
           </div>
 
           {/* Live Preview / Estimate Summary */}
-          <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-4 flex flex-col justify-between">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex flex-col justify-between">
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                <div className="flex items-center gap-2">
-                  <Calculator className="w-4 h-4 text-blue-600" />
-                  <h3 className="text-sm font-bold text-slate-900">Invoice Summary</h3>
+              <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-8 h-8 rounded-xl bg-[#1B1A55]/10 text-[#1B1A55] flex items-center justify-center shrink-0">
+                    <Calculator className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Invoice Summary</h3>
+                    <p className="text-[11px] text-slate-500">Live calculation before saving.</p>
+                  </div>
                 </div>
-                <span className="text-[11px] text-orange-700 font-bold px-2.5 py-0.5 rounded-full bg-orange-50 border border-orange-200">
-                  Draft estimate
-                </span>
               </div>
 
-              <div className="space-y-3 py-4 text-xs">
-                <div className="flex justify-between text-slate-600">
-                  <span>Subtotal:</span>
-                  <span className="font-bold text-slate-800">{formatMoney(liveTotals.subtotal, currency)}</span>
+              <div className="p-6 space-y-4 text-xs">
+                <div className="flex justify-between items-center text-slate-600">
+                  <span className="font-medium">Subtotal</span>
+                  <span className="font-bold text-slate-900 tabular-nums text-sm">
+                    {formatMoney(liveTotals.subtotal, currency)}
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-slate-600">Discount:</span>
-                  <div className="w-32">
+                  <span className="text-slate-600 font-medium">Discount ({currency})</span>
+                  <div className="w-36">
                     <Input
                       type="number"
                       step="0.01"
@@ -498,26 +599,32 @@ export const InvoiceFormPage: React.FC = () => {
 
                 {taxRate > 0 && (
                   <>
-                    <div className="flex justify-between text-slate-600">
-                      <span>Tax Rate:</span>
-                      <span className="text-slate-500 font-medium">{taxRate}% (Org Default)</span>
+                    <div className="flex justify-between items-center text-slate-600">
+                      <span className="font-medium">Tax Rate</span>
+                      <span className="text-slate-500 font-semibold">{taxRate}% (Org Default)</span>
                     </div>
 
-                    <div className="flex justify-between text-slate-600">
-                      <span>Tax Amount:</span>
-                      <span className="font-bold text-slate-800">{formatMoney(liveTotals.tax, currency)}</span>
+                    <div className="flex justify-between items-center text-slate-600">
+                      <span className="font-medium">Tax Amount</span>
+                      <span className="font-bold text-slate-900 tabular-nums">
+                        {formatMoney(liveTotals.tax, currency)}
+                      </span>
                     </div>
                   </>
                 )}
 
-                <div className="pt-3 border-t border-slate-100 flex justify-between items-center text-sm font-bold text-slate-900">
-                  <span>Estimated Total:</span>
-                  <span className="text-lg text-blue-600 font-black">{formatMoney(liveTotals.total, currency)}</span>
+                <div className="rounded-xl bg-[#070F2B] text-white p-4 flex justify-between items-center shadow-sm mt-2">
+                  <span className="text-xs uppercase tracking-wider font-bold text-[#9290C3]">
+                    Estimated Total
+                  </span>
+                  <span className="text-xl font-black text-white tabular-nums">
+                    {formatMoney(liveTotals.total, currency)}
+                  </span>
                 </div>
               </div>
             </div>
 
-            <div className="pt-4 border-t border-slate-100 flex items-center justify-end gap-3">
+            <div className="px-6 py-4 bg-slate-50/70 border-t border-slate-100 flex items-center justify-end gap-3">
               <Link to="/invoices">
                 <Button variant="secondary" disabled={mutation.isPending}>
                   Cancel

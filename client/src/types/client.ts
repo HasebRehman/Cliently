@@ -26,6 +26,8 @@ export interface Client {
     projects: number;
     invoices: number;
   };
+  summary?: { totalBilled: number; totalPaid: number; totalPending: number };
+  recentProjects?: Client['projects'];
   projects?: Array<{
     id: string;
     name: string;

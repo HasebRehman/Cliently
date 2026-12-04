@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.js';
@@ -76,14 +76,58 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
   const statusRef = useRef<HTMLDivElement>(null);
   const assigneeRef = useRef<HTMLDivElement>(null);
 
+  const dropdownMenuRef = useRef<HTMLDivElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({ position: 'fixed', zIndex: 1000 });
+
+  useLayoutEffect(() => {
+    if (!isOpen || !task || !openDropdown) return;
+    const anchor = { priority: priorityRef, status: statusRef, assignee: assigneeRef }[openDropdown];
+    const place = () => {
+      if (!anchor.current || !dropdownMenuRef.current) return;
+      const rect = anchor.current.querySelector('button')?.getBoundingClientRect();
+      if (!rect) return;
+      const padding = 12;
+      const gap = 6;
+      const height = Math.min(openDropdown === 'assignee' ? 256 : 224, dropdownMenuRef.current.scrollHeight || 224);
+      const below = Math.max(0, window.innerHeight - rect.bottom - padding - gap);
+      const above = Math.max(0, rect.top - padding - gap);
+      const upward = below < height && above > below;
+      const maxHeight = Math.min(height, upward ? above : below);
+      const width = Math.min(rect.width, window.innerWidth - padding * 2);
+      setDropdownStyle({ position: 'fixed', zIndex: 1000, width, maxHeight,
+        left: Math.max(padding, Math.min(rect.left, window.innerWidth - width - padding)),
+        top: upward ? rect.top - gap - maxHeight : rect.bottom + gap,
+      });
+    };
+    const closeOnScroll = (event: Event) => {
+      if (!dropdownMenuRef.current?.contains(event.target as Node)) setOpenDropdown(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpenDropdown(null);
+      anchor.current?.querySelector('button')?.focus();
+    };
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', closeOnScroll, true);
+      window.removeEventListener('keydown', escape, true);
+    };
+  }, [openDropdown, isOpen, task?.id]);
+
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
+      if (!dropdownMenuRef.current?.contains(target) && (
         (openDropdown === 'priority' && priorityRef.current && !priorityRef.current.contains(target)) ||
         (openDropdown === 'status' && statusRef.current && !statusRef.current.contains(target)) ||
         (openDropdown === 'assignee' && assigneeRef.current && !assigneeRef.current.contains(target))
-      ) {
+      )) {
         setOpenDropdown(null);
       }
     };
@@ -103,6 +147,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
     // Realtime/polling updates must not discard the owner's unsaved selections.
     if (initializedTaskRef.current === task.id) return;
     initializedTaskRef.current = task.id;
+    setOpenDropdown(null);
     if (isOpen && task) {
       setTitle(task.title || '');
       setDescription(task.description || '');
@@ -333,8 +378,8 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                   />
                 </button>
 
-                {openDropdown === 'priority' && (
-                  <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                {openDropdown === 'priority' && createPortal(
+                  <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="priority" className="overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-1.5">
                     {PRIORITY_OPTIONS.map((opt) => {
                       const isSelected = priority === opt.value;
                       return (
@@ -360,7 +405,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                         </button>
                       );
                     })}
-                  </div>
+                  </div>, document.body
                 )}
               </div>
             </div>
@@ -396,8 +441,8 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                   />
                 </button>
 
-                {openDropdown === 'status' && (
-                  <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                {openDropdown === 'status' && createPortal(
+                  <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="status" className="overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-1.5">
                     {STATUS_OPTIONS.map((opt) => {
                       const isSelected = status === opt.value;
                       return (
@@ -423,7 +468,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                         </button>
                       );
                     })}
-                  </div>
+                  </div>, document.body
                 )}
               </div>
             </div>
@@ -539,8 +584,8 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                 />
               </button>
 
-              {openDropdown === 'assignee' && (
-                <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-2 max-h-64 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
+              {openDropdown === 'assignee' && createPortal(
+                <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="assignee" className="overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl p-2 max-h-64 overflow-y-auto">
                   {/* Dropdown Toolbar */}
                   <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 mb-1.5 text-xs">
                     <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -582,8 +627,6 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                     assignableMembers.map((m) => {
                       const val = m.userId || m.id;
                       const isSelected = assigneeIds.includes(val);
-                      const initials =
-                        (m.user?.firstName?.[0] || '') + (m.user?.lastName?.[0] || '') || 'U';
 
                       return (
                         <div
@@ -607,14 +650,6 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                               )}
                             >
                               {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                            </div>
-
-                            {/* Avatar */}
-                            <div className="relative overflow-hidden w-6 h-6 rounded-full bg-[#535C91]/15 text-[#535C91] text-[10px] font-bold flex items-center justify-center shrink-0 uppercase border border-[#535C91]/20">
-                              {initials}
-                              {m.user?.avatarUrl && (
-                                <img key={m.user.avatarUrl} src={m.user.avatarUrl} alt={`${m.user.firstName} ${m.user.lastName}`} className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
-                              )}
                             </div>
 
                             <div className="min-w-0 truncate flex items-center gap-1.5">
@@ -645,7 +680,7 @@ export const EditTaskModal: React.FC<EditTaskModalProps> = ({
                       Done
                     </button>
                   </div>
-                </div>
+                </div>, document.body
               )}
             </div>
           </div>

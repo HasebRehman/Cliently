@@ -181,8 +181,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const data = JSON.parse(event.data);
         if (!user?.id || data.userId === user.id) {
+          if (data.accessNoticeToken) {
+            try { localStorage.setItem('cliently:access-notice', data.accessNoticeToken); } catch { /* Storage can be disabled. */ }
+          }
           handleUnauthenticated();
-          const reason = encodeURIComponent(data.reason || 'Your account access has been removed by the organization owner.');
+          const reason = encodeURIComponent(data.message || data.reason || 'Your account access has been removed by the organization owner.');
           window.location.href = `/login?revoked=true&reason=${reason}`;
         }
       } catch {

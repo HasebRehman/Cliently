@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext.js';
@@ -91,9 +91,9 @@ const TaskProgressCircle: React.FC<{
   const strokeDashoffset = circumference - (animatedPercent / 100) * circumference;
 
   return (
-    <div className="flex items-center gap-3.5 bg-[#1B1A55]/80 border border-[#535C91]/60 rounded-2xl p-2.5 px-4 shadow-lg backdrop-blur-md animate-in fade-in zoom-in-95 duration-500">
+    <div className="flex items-center gap-4 bg-white/[0.06] border border-white/10 rounded-2xl p-4 min-w-[240px]">
       {/* Animated SVG Circular Progress Gauge */}
-      <div className="relative flex items-center justify-center shrink-0">
+      <div role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage} className="relative flex items-center justify-center shrink-0">
         <svg height={radius * 2} width={radius * 2} className="-rotate-90">
           <defs>
             <linearGradient id="taskProgressGrad" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -141,7 +141,7 @@ const TaskProgressCircle: React.FC<{
           <span className="text-xs font-bold text-white font-heading">
             Progress
           </span>
-          <span className="text-[10px] font-extrabold text-emerald-400 bg-emerald-950/80 border border-emerald-700/60 px-1.5 py-0.2 rounded-md">
+          <span className="text-[10px] font-semibold text-emerald-200 bg-emerald-400/10 border border-emerald-400/20 px-1.5 py-0.2 rounded-md">
             {done} / {total} Done
           </span>
           {completed > 0 && (
@@ -150,7 +150,7 @@ const TaskProgressCircle: React.FC<{
             </span>
           )}
         </div>
-        <p className="text-[11px] text-[#9290C3] leading-tight">
+        <p className="text-[11px] text-indigo-200/80 leading-relaxed">
           {total === 0
             ? 'No tasks created'
             : done === total
@@ -176,6 +176,17 @@ export const TasksPage: React.FC = () => {
 
   const [searchParams, setSearchParams] = useSearchParams();
   const urlProjectId = searchParams.get('projectId') || searchParams.get('project');
+  const targetTaskId = searchParams.get('taskId');
+  const locatedTaskRef = React.useRef<string | null>(null);
+  const [highlightedTaskId, setHighlightedTaskId] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (targetTaskId) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [targetTaskId]);
+  useEffect(() => {
+    if (!highlightedTaskId) return;
+    const timer = window.setTimeout(() => setHighlightedTaskId(null), 4500);
+    return () => window.clearTimeout(timer);
+  }, [highlightedTaskId]);
 
   // Filters & State
   const viewMode = 'LIST';
@@ -287,6 +298,13 @@ export const TasksPage: React.FC = () => {
     try {
       const res = await api.get<{ data: Task[] }>('/tasks');
       const data: Task[] = Array.isArray(res) ? res : (res as any)?.data || [];
+      // A dashboard link may target a task beyond the first API page.
+      if (targetTaskId && !data.some(t => t.id === targetTaskId)) {
+        try {
+          const target = await api.get<Task>(`/tasks/${encodeURIComponent(targetTaskId)}`);
+          if (target?.id === targetTaskId) data.push(target);
+        } catch { if (!isSilent) toastError('This task is no longer available or you do not have access.'); }
+      }
       const now = Date.now();
 
       // Merge data while protecting recent local status changes from stale server responses
@@ -308,7 +326,7 @@ export const TasksPage: React.FC = () => {
     } finally {
       if (!isSilent) setIsLoading(false);
     }
-  }, []);
+  }, [targetTaskId, toastError]);
 
   // Fetch projects for filter dropdown
   useEffect(() => {
@@ -515,6 +533,31 @@ export const TasksPage: React.FC = () => {
   const kanbanReviewTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'REVIEW'), [kanbanFilteredTasks]);
   const kanbanDoneTasks = useMemo(() => kanbanFilteredTasks.filter((t) => t.status === 'DONE'), [kanbanFilteredTasks]);
 
+  useEffect(() => {
+    locatedTaskRef.current = null;
+    setHighlightedTaskId(null);
+    if (targetTaskId) { setStatusFilter('ALL'); setPriorityFilter('ALL'); setSearch(''); }
+  }, [targetTaskId]);
+
+  useEffect(() => {
+    if (!targetTaskId || isLoading || locatedTaskRef.current === targetTaskId) return;
+    const index = filteredTasks.findIndex(task => task.id === targetTaskId);
+    if (index < 0) return;
+    const targetPage = Math.floor(index / pageSize) + 1;
+    if (page !== targetPage) { setPage(targetPage); return; }
+    // Let the page enter at the top before guiding the user to the selected row.
+    const timer = window.setTimeout(() => {
+      const row = document.getElementById(`task-${targetTaskId}`);
+      if (row) {
+        row.scrollIntoView({ behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+        row.focus({ preventScroll: true });
+        setHighlightedTaskId(targetTaskId);
+        locatedTaskRef.current = targetTaskId;
+      }
+    }, window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 350);
+    return () => window.clearTimeout(timer);
+  }, [targetTaskId, isLoading, tasks, page, statusFilter, priorityFilter, search, selectedProjectId]);
+
   // Client role guard
   if (currentRole === 'CLIENT') {
     return <Navigate to="/dashboard" replace />;
@@ -603,7 +646,7 @@ export const TasksPage: React.FC = () => {
         return 'bg-blue-50/60 border-l-4 border-l-blue-500 hover:bg-blue-50/90';
       case 'TODO':
       default:
-        return 'bg-white border-l-4 border-l-slate-300 hover:bg-slate-50/80';
+        return 'bg-white border-l-4 border-l-transparent hover:bg-indigo-50/30';
     }
   };
 
@@ -627,16 +670,17 @@ export const TasksPage: React.FC = () => {
 
 
   return (
-    <div className="space-y-6 pb-12 animate-in fade-in duration-200">
+    <div className="space-y-6 pb-6">
       {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
-          <div className="space-y-1.5 max-w-xl">
-            <div className="flex items-center gap-2.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#121637] to-[#1B1A55] p-6 sm:p-8 text-white">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-20 -top-32 w-96 h-96 rounded-full border-[36px] border-white/[0.025]" />
+        <div className="relative flex flex-col xl:flex-row xl:items-center xl:justify-between gap-6">
+          <div className="space-y-3 max-w-xl">
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-3xl font-bold text-white tracking-tight font-heading">
                 {currentRole === 'MEMBER' ? 'My Assigned Tasks' : 'Tasks'}
               </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1B1A55] text-[#9290C3] border border-[#535C91]/50">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/10 text-indigo-100 border border-white/10">
                 {scopedProjectTasks.length} Total
               </span>
               {selectedProject && selectedProjectId !== 'ALL' && (
@@ -645,14 +689,14 @@ export const TasksPage: React.FC = () => {
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
+            <p className="text-sm text-slate-300 leading-relaxed max-w-lg">
               {currentRole === 'MEMBER'
-                ? 'Track and update your task status (To Do, In Progress, Complete).'
-                : 'Create deliverables manually or let Gemini AI analyze your project requirement documents to auto-generate structured tasks. Review and mark tasks as Done once completed.'}
+                ? 'Keep your next steps in view. Track assignments, update progress, and share completed work.'
+                : 'Turn plans into progress. Organize deliverables, assign your team, and keep every project moving forward.'}
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3.5 flex-wrap">
+          <div className="flex flex-col sm:flex-row sm:items-center xl:flex-col xl:items-end 2xl:flex-row 2xl:items-center gap-4 shrink-0">
             {/* Animated Progress Circle */}
             <TaskProgressCircle
               total={scopedProjectTasks.length}
@@ -666,7 +710,7 @@ export const TasksPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowAiModal(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#1B1A55] via-[#535C91] to-[#9290C3]/80 hover:from-[#1B1A55]/90 hover:to-[#535C91] text-white font-bold text-xs border border-[#535C91]/60 shadow-lg shadow-[#535C91]/25 transition cursor-pointer font-heading group"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white font-semibold text-xs border border-white/15 transition cursor-pointer font-heading group"
                 >
                   <Sparkles className="w-4 h-4 text-amber-300 group-hover:rotate-12 transition-transform" />
                   <span>Create with AI</span>
@@ -676,7 +720,7 @@ export const TasksPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(true)}
-                  className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#535C91] hover:bg-[#434a78] text-white font-bold text-xs shadow-md shadow-[#535C91]/30 transition cursor-pointer font-heading"
+                  className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-white hover:bg-indigo-50 text-[#1B1A55] font-bold text-xs shadow-sm transition cursor-pointer font-heading"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create Manually</span>
@@ -688,12 +732,12 @@ export const TasksPage: React.FC = () => {
       </div>
 
       {/* 2. Filters Bar: Search, Project Selector, Status Tabs, View Switcher */}
-      <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-4">
+      <div className="p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
           {/* Search & Project Selector */}
-          <div className="flex flex-col sm:flex-row items-center gap-3 flex-1">
+          <div className="flex flex-col lg:flex-row items-center gap-3 flex-1">
             {/* Search Input */}
-            <div className="relative w-full sm:w-80">
+            <div className="relative w-full lg:flex-1 lg:min-w-0">
               <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -703,12 +747,12 @@ export const TasksPage: React.FC = () => {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#535C91] focus:ring-2 focus:ring-[#535C91]/20 focus:bg-white transition-all font-medium"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-10 pr-4 py-2.5 text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#535C91] focus:ring-2 focus:ring-[#535C91]/20 focus:bg-white transition-all font-medium"
               />
             </div>
 
             {/* Project Filter */}
-            <div ref={projectFilterRef} className="relative w-full sm:w-64">
+            <div ref={projectFilterRef} className="relative w-full lg:w-64 lg:shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -717,7 +761,7 @@ export const TasksPage: React.FC = () => {
                   setOpenStatusDropdownId(null);
                 }}
                 className={cn(
-                  "w-full flex items-center justify-between px-3.5 py-2 bg-slate-50 border rounded-xl text-xs sm:text-sm font-semibold transition-all text-left cursor-pointer",
+                  "w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs sm:text-sm font-semibold transition-all text-left cursor-pointer",
                   "focus:outline-none focus:ring-2 focus:ring-[#535C91]/20",
                   isProjectFilterOpen
                     ? "border-[#535C91] bg-white ring-2 ring-[#535C91]/20 text-[#070F2B]"
@@ -786,7 +830,7 @@ export const TasksPage: React.FC = () => {
             </div>
 
             {/* Priority Filter */}
-            <div ref={priorityFilterRef} className="relative w-full sm:w-44">
+            <div ref={priorityFilterRef} className="relative w-full lg:w-44 lg:shrink-0">
               <button
                 type="button"
                 onClick={() => {
@@ -795,7 +839,7 @@ export const TasksPage: React.FC = () => {
                   setOpenStatusDropdownId(null);
                 }}
                 className={cn(
-                  "w-full flex items-center justify-between px-3.5 py-2 bg-slate-50 border rounded-xl text-xs sm:text-sm font-semibold transition-all text-left cursor-pointer",
+                  "w-full flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border rounded-xl text-xs sm:text-sm font-semibold transition-all text-left cursor-pointer",
                   "focus:outline-none focus:ring-2 focus:ring-[#535C91]/20",
                   isPriorityFilterOpen
                     ? "border-[#535C91] bg-white ring-2 ring-[#535C91]/20 text-[#070F2B]"
@@ -817,7 +861,7 @@ export const TasksPage: React.FC = () => {
               </button>
 
               {isPriorityFilterOpen && (
-                <div className="absolute z-50 top-full left-0 right-0 sm:w-48 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="absolute z-50 top-full left-0 right-0 w-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 max-h-60 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
                   {PRIORITY_FILTER_OPTIONS.map((opt) => {
                     const isSelected = priorityFilter === opt.value;
                     return (
@@ -853,7 +897,7 @@ export const TasksPage: React.FC = () => {
 
         {/* Status Filter Tabs (Only shown in List mode) */}
         {viewMode === 'LIST' && (
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100">
+          <div className="flex w-fit max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-slate-100 border border-slate-200/80 rounded-xl">
             {[
               { key: 'ALL', label: `All Tasks (${scopedProjectTasks.length})` },
               { key: 'TODO', label: `To Do (${scopedTodoTasks.length})` },
@@ -865,15 +909,16 @@ export const TasksPage: React.FC = () => {
               <button
                 key={tab.key}
                 type="button"
+                aria-pressed={statusFilter === tab.key}
                 onClick={() => {
                   setStatusFilter(tab.key as any);
                   setPage(1);
                 }}
                 className={cn(
-                  'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer font-heading',
+                  'px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer font-heading',
                   statusFilter === tab.key
-                    ? 'bg-[#070F2B] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                    ? 'bg-[#070F2B] text-white shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                 )}
               >
                 {tab.label}
@@ -902,32 +947,13 @@ export const TasksPage: React.FC = () => {
                 : 'Tasks will appear here once assigned to you by the project owner.'}
             </p>
           </div>
-          {currentRole === 'OWNER' && (
-            <div className="flex items-center gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowAiModal(true)}
-                className="px-4 py-2 rounded-xl bg-[#1B1A55] text-white text-xs font-bold hover:bg-[#070F2B] transition cursor-pointer font-heading flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>Create with AI</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="px-4 py-2 rounded-xl bg-[#535C91] text-white text-xs font-bold hover:bg-[#434a78] transition cursor-pointer font-heading flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Create Manually</span>
-              </button>
-            </div>
-          )}
+
         </div>
       ) : viewMode === 'LIST' ? (
         /* ================= LIST VIEW ================= */
         <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm flex flex-col">
           {/* Header Bar */}
-          <div className="bg-[#070F2B] text-white px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider hidden md:grid md:grid-cols-12 md:gap-4 items-center font-heading rounded-t-2xl">
+          <div className="bg-blue-50 text-[#535C91] border-b border-blue-100 px-6 py-4 text-[10px] font-bold uppercase tracking-wider hidden md:grid md:grid-cols-12 md:gap-4 items-center font-heading rounded-t-2xl">
             <div className="col-span-4">Task / Deliverable</div>
             <div className="col-span-2">Project</div>
             <div className="col-span-2">Assignee & Due Date</div>
@@ -953,9 +979,13 @@ export const TasksPage: React.FC = () => {
               return (
                 <div
                   key={task.id}
+                  id={`task-${task.id}`}
+                  tabIndex={-1}
                   className={cn(
-                    'px-6 py-4 flex flex-col md:grid md:grid-cols-12 md:gap-4 items-start md:items-center transition-all duration-150 gap-3 group',
-                    getTaskRowStyle(task.status)
+                    'px-5 sm:px-6 py-5 flex flex-col md:grid md:grid-cols-12 md:gap-4 items-start md:items-center transition-all duration-150 gap-3 group',
+                    getTaskRowStyle(task.status),
+                    task.id === targetTaskId && 'scroll-mt-24 outline-none',
+                    task.id === highlightedTaskId && 'task-spotlight'
                   )}
                 >
                   {/* Task Title & Description */}
@@ -1020,7 +1050,7 @@ export const TasksPage: React.FC = () => {
                         )}
                       </div>
                       {task.description && (
-                        <p className="text-xs text-slate-600 line-clamp-1 mt-0.5">
+                        <p className="text-xs text-slate-500 line-clamp-1 mt-1">
                           {task.description}
                         </p>
                       )}
@@ -1028,8 +1058,8 @@ export const TasksPage: React.FC = () => {
                   </div>
 
                   {/* Project */}
-                  <div className="col-span-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/80 border border-slate-200 text-slate-700 text-xs font-semibold truncate max-w-[170px] shadow-2xs">
+                  <div className="col-span-2 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50/50 border border-indigo-100 text-[#535C91] text-xs font-medium truncate max-w-full">
                       <FolderKanban className="w-3.5 h-3.5 text-blue-600 shrink-0" />
                       <span className="truncate">{task.project?.name || 'Project'}</span>
                     </span>
@@ -1053,15 +1083,15 @@ export const TasksPage: React.FC = () => {
                   </div>
 
                   {/* Status Dropdown - Role restricted */}
-                  <div className="col-span-2 relative" data-status-dropdown>
+                  <div className="col-span-2 relative w-full max-w-[148px] min-w-0" data-status-dropdown>
                     {currentRole === 'MEMBER' && task.status === 'DONE' ? (
                       <div
                         className="inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-slate-400 text-xs font-bold shadow-2xs whitespace-nowrap cursor-not-allowed"
                         title="Task marked as Done by owner (Locked)"
                       >
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span className={cn("w-2 h-2 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
-                          <span className="whitespace-nowrap">{getStatusConfig(task.status).label}</span>
+                          <span className="truncate">{getStatusConfig(task.status).label}</span>
                         </div>
                         <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0 ml-1" />
                       </div>
@@ -1070,16 +1100,16 @@ export const TasksPage: React.FC = () => {
                         type="button"
                         onClick={() => setOpenStatusDropdownId(openStatusDropdownId === task.id ? null : task.id)}
                         className={cn(
-                          "inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all text-left cursor-pointer shadow-2xs whitespace-nowrap",
+                          "w-full inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold transition-all text-left cursor-pointer shadow-2xs whitespace-nowrap",
                           "focus:outline-none focus:ring-2 focus:ring-[#535C91]/20",
                           openStatusDropdownId === task.id
                             ? "border-[#535C91] bg-white ring-2 ring-[#535C91]/20 text-[#070F2B]"
                             : "border-slate-200 bg-white/95 text-slate-700 hover:border-slate-300 hover:bg-white"
                         )}
                       >
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           <span className={cn("w-2 h-2 rounded-full shrink-0", getStatusConfig(task.status).dotColor)} />
-                          <span className="whitespace-nowrap">{getStatusConfig(task.status).label}</span>
+                          <span className="truncate">{getStatusConfig(task.status).label}</span>
                         </div>
                         <ChevronDown
                           className={cn(
@@ -1093,7 +1123,7 @@ export const TasksPage: React.FC = () => {
                     {openStatusDropdownId === task.id && !(currentRole === 'MEMBER' && task.status === 'DONE') && (
                       <div
                         className={cn(
-                          "absolute z-50 left-0 min-w-[145px] bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in duration-150",
+                          "absolute z-50 left-0 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in duration-150",
                           rowIndex >= paginatedTasks.length - 2 && paginatedTasks.length > 2
                             ? "bottom-full mb-1.5 slide-in-from-bottom-1"
                             : "top-full mt-1.5 slide-in-from-top-1"
@@ -1143,7 +1173,7 @@ export const TasksPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setTaskToDelete(task)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
+                          className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
                           title="Delete task"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -1285,7 +1315,7 @@ export const TasksPage: React.FC = () => {
                           )}
 
                           {openStatusDropdownId === task.id && !(currentRole === 'MEMBER' && task.status === 'DONE') && (
-                            <div className="absolute z-50 bottom-full left-0 mb-1.5 w-36 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1 animate-in fade-in slide-in-from-bottom-1 duration-150">
+                            <div className="absolute z-50 bottom-full left-0 mb-1.5 w-full bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1 animate-in fade-in slide-in-from-bottom-1 duration-150">
                               {getAvailableStatusOptions(task.status).map((opt) => {
                                 const isSelected = task.status === opt.value;
                                 return (

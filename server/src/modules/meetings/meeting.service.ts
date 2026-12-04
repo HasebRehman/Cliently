@@ -390,12 +390,17 @@ export class MeetingService {
         })),
       });
 
+      // Keep one stable project conversation even when meetings start concurrently.
+      const chatIdentity = `${ctx.organizationId}:group:${`${project.name} Chat`.trim().toLowerCase()}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${chatIdentity}, 0))::text`;
       // 5. Find or create Project ChatRoom
       let chatRoom = await tx.chatRoom.findFirst({
         where: {
           organizationId: ctx.organizationId,
           projectId: project.id,
+          type: ChatRoomType.GROUP,
         },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       });
 
       if (!chatRoom) {

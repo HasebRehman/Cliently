@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../lib/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.js';
@@ -76,15 +76,58 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const statusRef = useRef<HTMLDivElement>(null);
   const assigneeRef = useRef<HTMLDivElement>(null);
 
+  const dropdownMenuRef = useRef<HTMLDivElement>(null);
+  const [dropdownStyle, setDropdownStyle] = useState<React.CSSProperties>({ position: 'fixed', zIndex: 1000 });
+
+  useLayoutEffect(() => {
+    if (!isOpen || !openDropdown) return;
+    const anchor = { project: projectRef, priority: priorityRef, status: statusRef, assignee: assigneeRef }[openDropdown];
+    const place = () => {
+      if (!anchor.current || !dropdownMenuRef.current) return;
+      const rect = anchor.current.querySelector('button')?.getBoundingClientRect();
+      if (!rect) return;
+      const padding = 12;
+      const gap = 6;
+      const height = Math.min(openDropdown === 'assignee' ? 256 : 224, dropdownMenuRef.current.scrollHeight || 224);
+      const below = Math.max(0, window.innerHeight - rect.bottom - padding - gap);
+      const above = Math.max(0, rect.top - padding - gap);
+      const upward = below < height && above > below;
+      const maxHeight = Math.min(height, upward ? above : below);
+      const width = Math.min(rect.width, window.innerWidth - padding * 2);
+      setDropdownStyle({ position: 'fixed', zIndex: 1000, width, maxHeight,
+        left: Math.max(padding, Math.min(rect.left, window.innerWidth - width - padding)),
+        top: upward ? rect.top - gap - maxHeight : rect.bottom + gap,
+      });
+    };
+    const closeOnScroll = (event: Event) => {
+      if (!dropdownMenuRef.current?.contains(event.target as Node)) setOpenDropdown(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpenDropdown(null);
+      anchor.current?.querySelector('button')?.focus();
+    };
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', closeOnScroll, true);
+    window.addEventListener('keydown', escape, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      document.removeEventListener('scroll', closeOnScroll, true);
+      window.removeEventListener('keydown', escape, true);
+    };
+  }, [openDropdown, isOpen]);
+
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
+      if (!dropdownMenuRef.current?.contains(target) && (
         (openDropdown === 'project' && projectRef.current && !projectRef.current.contains(target)) ||
         (openDropdown === 'priority' && priorityRef.current && !priorityRef.current.contains(target)) ||
         (openDropdown === 'status' && statusRef.current && !statusRef.current.contains(target)) ||
         (openDropdown === 'assignee' && assigneeRef.current && !assigneeRef.current.contains(target))
-      ) {
+      )) {
         setOpenDropdown(null);
       }
     };
@@ -98,6 +141,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
+      setOpenDropdown(null);
       setIsLoadingMetadata(true);
       Promise.all([
         api.get<Project[]>('/projects'),
@@ -123,14 +167,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     }
   }, [isOpen, initialProjectId]);
 
-  // Lock background scroll when open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
+  // Lock before painting and restore only the scroll state this modal changed.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
   }, [isOpen]);
 
   // Filter members assigned to the currently selected project + Organization Owner
@@ -230,14 +272,14 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-900/60 backdrop-blur-sm task-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] my-auto">
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[min(88dvh,760px)] my-auto task-modal-panel">
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55]">
+        <div className="flex items-center justify-between px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#1B1A55] border border-[#535C91]/50 flex items-center justify-center text-blue-400">
               <CheckSquare className="w-5 h-5 text-[#9290C3]" />
@@ -259,7 +301,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         {/* Modal Form */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
           {/* Scrollable Form Body */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar">
+          <div className={cn("flex-1 overflow-y-auto p-6 space-y-4 no-scrollbar", isLoadingMetadata && "flex items-center justify-center")}>
             {isLoadingMetadata ? (
             <div className="py-12 flex flex-col items-center justify-center text-slate-400 gap-2">
               <Loader2 className="w-6 h-6 animate-spin text-[#535C91]" />
@@ -300,8 +342,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     />
                   </button>
 
-                  {openDropdown === 'project' && (
-                    <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 max-h-56 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
+                  {openDropdown === 'project' && createPortal(
+                    <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="project" className="bg-white border border-slate-200 rounded-xl shadow-xl p-1.5 max-h-56 overflow-y-auto">
                       {projects.length === 0 ? (
                         <div className="px-3 py-3 text-center text-xs text-slate-400">
                           No projects available
@@ -333,7 +375,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                           );
                         })
                       )}
-                    </div>
+                    </div>, document.body
                   )}
                 </div>
               </div>
@@ -400,8 +442,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                       />
                     </button>
 
-                    {openDropdown === 'priority' && (
-                      <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                    {openDropdown === 'priority' && createPortal(
+                      <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="priority" className="bg-white border border-slate-200 rounded-xl shadow-xl p-1.5">
                         {PRIORITY_OPTIONS.map((opt) => {
                           const isSelected = priority === opt.value;
                           return (
@@ -427,7 +469,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                             </button>
                           );
                         })}
-                      </div>
+                      </div>, document.body
                     )}
                   </div>
                 </div>
@@ -463,8 +505,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                       />
                     </button>
 
-                    {openDropdown === 'status' && (
-                      <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-1.5 animate-in fade-in slide-in-from-top-1 duration-150">
+                    {openDropdown === 'status' && createPortal(
+                      <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="status" className="bg-white border border-slate-200 rounded-xl shadow-xl p-1.5">
                         {STATUS_OPTIONS.map((opt) => {
                           const isSelected = status === opt.value;
                           return (
@@ -490,7 +532,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                             </button>
                           );
                         })}
-                      </div>
+                      </div>, document.body
                     )}
                   </div>
                 </div>
@@ -606,8 +648,8 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                     />
                   </button>
 
-                  {openDropdown === 'assignee' && (
-                    <div className="absolute z-50 top-full left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden p-2 max-h-64 overflow-y-auto animate-in fade-in slide-in-from-top-1 duration-150">
+                  {openDropdown === 'assignee' && createPortal(
+                    <div ref={dropdownMenuRef} style={dropdownStyle} data-task-dropdown="assignee" className="bg-white border border-slate-200 rounded-xl shadow-xl p-2 max-h-64 overflow-y-auto">
                       {/* Dropdown Toolbar */}
                       <div className="flex items-center justify-between px-2 py-1.5 border-b border-slate-100 mb-1.5 text-xs">
                         <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
@@ -649,8 +691,6 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                         assignableMembers.map((m) => {
                           const val = m.userId || m.id;
                           const isSelected = assigneeIds.includes(val);
-                          const initials =
-                            (m.user?.firstName?.[0] || '') + (m.user?.lastName?.[0] || '') || 'U';
 
                           return (
                             <div
@@ -674,14 +714,6 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                                   )}
                                 >
                                   {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                                </div>
-
-                                {/* Avatar */}
-                                <div className="relative overflow-hidden w-6 h-6 rounded-full bg-[#535C91]/15 text-[#535C91] text-[10px] font-bold flex items-center justify-center shrink-0 uppercase border border-[#535C91]/20">
-                                  {initials}
-                                  {m.user?.avatarUrl && (
-                                    <img key={m.user.avatarUrl} src={m.user.avatarUrl} alt={`${m.user.firstName} ${m.user.lastName}`} className="absolute inset-0 w-full h-full object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} />
-                                  )}
                                 </div>
 
                                 <div className="min-w-0 truncate flex items-center gap-1.5">
@@ -712,7 +744,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
                           Done
                         </button>
                       </div>
-                    </div>
+                    </div>, document.body
                   )}
                 </div>
               </div>

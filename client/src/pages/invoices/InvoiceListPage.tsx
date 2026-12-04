@@ -6,10 +6,10 @@ import { useAuth } from '../../contexts/AuthContext.js';
 import { useToast } from '../../contexts/ToastContext.js';
 import { Button } from '../../components/ui/Button.js';
 import { Input } from '../../components/ui/Input.js';
+import { InvoiceStatusControl } from '../../components/invoices/InvoiceStatusControl.js';
 import { InvoiceStatusBadge } from '../../components/ui/Badge.js';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/Table.js';
 import { TableSkeleton } from '../../components/ui/Skeleton.js';
-import { EmptyState } from '../../components/ui/EmptyState.js';
 import { ErrorState } from '../../components/ui/ErrorState.js';
 import { Pagination } from '../../components/ui/Pagination.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
@@ -24,10 +24,9 @@ import {
   Download,
   Send,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 
 export const InvoiceListPage: React.FC = () => {
-  const navigate = useNavigate();
   const { currentRole, activeOrg } = useAuth();
   const { success, error } = useToast();
   const queryClient = useQueryClient();
@@ -60,6 +59,7 @@ export const InvoiceListPage: React.FC = () => {
       success('Draft invoice deleted successfully');
       setInvoiceToDelete(null);
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       queryClient.invalidateQueries({ queryKey: ['organization', 'current'] });
     },
     onError: (err) => {
@@ -72,6 +72,7 @@ export const InvoiceListPage: React.FC = () => {
     onSuccess: () => {
       success('Invoice sent to client successfully!');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => {
       error(getFriendlyErrorMessage(err));
@@ -99,39 +100,35 @@ export const InvoiceListPage: React.FC = () => {
     : ['ALL', 'DRAFT', 'SENT', 'VIEWED', 'PAID', 'OVERDUE', 'CANCELLED'];
 
   return (
-    <div className="space-y-6 pb-10">
+    <div className="space-y-6 pb-6">
       {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-          <div className="space-y-1.5 max-w-xl">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#121637] to-[#1B1A55] p-6 sm:p-8">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-28 h-80 w-80 rounded-full border-[32px] border-white/[0.025]" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
+          <div className="space-y-3 max-w-xl">
+            <h1 className="text-3xl font-bold text-white tracking-tight font-heading">
               Invoices
             </h1>
-            <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
-              Create, send, track status, and export PDF billing documents.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              {currentRole === 'CLIENT' ? 'Your invoices, payment details, and billing documents in one place.' : 'Keep billing organized. Create invoices, follow payments, and share polished PDF documents.'}
             </p>
           </div>
 
           {currentRole !== 'CLIENT' && (
-            <Link to="/invoices/new">
-              <Button
-                variant="primary"
-                size="md"
-                leftIcon={<Plus className="w-4 h-4" />}
-                className="bg-[#535C91] hover:bg-[#434b7a] text-white font-bold shadow-md shadow-[#070F2B]/60 px-5 py-2.5 rounded-xl border border-[#535C91]/60 font-heading cursor-pointer"
-              >
-                Create Invoice
-              </Button>
+            <Link to="/invoices/new" className="inline-flex w-fit shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-xs font-bold text-[#1B1A55] shadow-sm transition hover:bg-indigo-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+              <Plus className="w-4 h-4" /> Create Invoice
             </Link>
           )}
         </div>
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-        <div className="w-full sm:w-80">
+      <div className="flex flex-col 2xl:flex-row items-start 2xl:items-center justify-between gap-4 p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl shadow-sm">
+        <div className="w-full 2xl:max-w-sm">
           <Input
             placeholder="Search by invoice number or client..."
+            aria-label="Search invoices"
+            className="bg-slate-50 border-slate-200 shadow-none"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -141,10 +138,12 @@ export const InvoiceListPage: React.FC = () => {
           />
         </div>
 
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar w-full sm:w-auto pb-1 sm:pb-0">
+        <div className="flex w-fit max-w-full items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-slate-100 border border-slate-200/80 rounded-xl shrink-0">
           {statusTabs.map((tab) => (
             <button
               key={tab}
+              type="button"
+              aria-pressed={statusFilter === tab}
               onClick={() => {
                 setStatusFilter(tab);
                 setPage(1);
@@ -152,60 +151,64 @@ export const InvoiceListPage: React.FC = () => {
               className={`px-3.5 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition cursor-pointer font-heading ${
                 statusFilter === tab
                   ? 'bg-[#070F2B] text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
               }`}
             >
-              {tab === 'ALL' ? 'All' : tab}
+              {tab === 'ALL' ? 'All Invoices' : tab.charAt(0) + tab.slice(1).toLowerCase()}
             </button>
           ))}
         </div>
       </div>
 
       {/* Main Table */}
-      <div key={statusFilter} className="tab-transition min-h-[380px]">
+      <div key={statusFilter} className="tab-transition">
         {isLoading ? (
           <TableSkeleton rows={5} columns={7} />
         ) : isError ? (
           <ErrorState error={fetchError} onRetry={refetch} />
         ) : invoices.length === 0 ? (
-          <div className="w-full rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-md shadow-slate-200/80 p-8 min-h-[360px] flex items-center justify-center">
-            <EmptyState
-              icon={FileText}
-              title="No invoices found"
-              description={
-                search || statusFilter !== 'ALL'
+          <div className="py-20 px-6 text-center bg-white rounded-2xl border border-slate-200 flex flex-col items-center justify-center space-y-3 shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 shadow-inner">
+              <FileText className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">No invoices found</h3>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto leading-relaxed">
+                {search || statusFilter !== 'ALL'
                   ? 'No invoices matched your filter criteria.'
-                  : 'Create your first invoice to bill clients with dynamic line items and automated PDF generation.'
-              }
-              actionLabel={currentRole !== 'CLIENT' ? 'Create Invoice' : undefined}
-              onAction={currentRole !== 'CLIENT' ? () => navigate('/invoices/new') : undefined}
-              actionIcon={<Plus className="w-4 h-4" />}
-            />
+                  : currentRole === 'CLIENT'
+                  ? 'Invoices will appear here once shared by your workspace.'
+                  : 'Create your first invoice to bill clients and share PDF billing documents.'}
+              </p>
+            </div>
           </div>
         ) : (
           <div className="space-y-4">
-            <Table>
-              <TableHeader>
+            <Table className="min-w-[1040px]">
+              <TableHeader className="bg-blue-50 text-[#535C91] border-b border-blue-100">
               <TableRow>
-                <TableHead>Invoice #</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Issue Date</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead>Total Amount</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-[#535C91]">Invoice #</TableHead>
+                <TableHead className="text-[#535C91]">Client</TableHead>
+                <TableHead className="text-[#535C91]">Status</TableHead>
+                <TableHead className="text-[#535C91]">Issue Date</TableHead>
+                <TableHead className="text-[#535C91]">Due Date</TableHead>
+                <TableHead className="text-[#535C91]">Total Amount</TableHead>
+                <TableHead className="text-right text-[#535C91]">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {invoices.map((inv) => (
-                <TableRow key={inv.id}>
-                  <TableCell>
+                <TableRow key={inv.id} className="hover:bg-indigo-50/30">
+                  <TableCell className="py-5">
+                    <div className="flex items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-100 bg-indigo-50 text-[#535C91]"><FileText className="h-4 w-4" /></span>
                     <Link
                       to={`/invoices/${inv.id}`}
-                      className="font-bold text-blue-600 hover:text-blue-700 hover:underline transition"
+                      className="font-semibold text-[#535C91] hover:text-[#1B1A55] hover:underline transition"
                     >
                       {inv.number}
                     </Link>
+                    </div>
                   </TableCell>
                   <TableCell>
                     {inv.client ? (
@@ -213,7 +216,7 @@ export const InvoiceListPage: React.FC = () => {
                         {currentRole !== 'CLIENT' ? (
                           <Link
                             to={`/clients/${inv.client.id}`}
-                            className="text-xs font-semibold text-slate-800 hover:text-blue-600 underline-offset-2 hover:underline"
+                            className="text-xs font-semibold text-slate-800 hover:text-[#535C91] underline-offset-2 hover:underline"
                           >
                             {inv.client.name}
                           </Link>
@@ -229,7 +232,7 @@ export const InvoiceListPage: React.FC = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    <InvoiceStatusBadge status={inv.status} />
+                    {currentRole === 'OWNER' ? <InvoiceStatusControl id={inv.id} status={inv.status} /> : <InvoiceStatusBadge status={inv.status} />}
                   </TableCell>
                   <TableCell className="text-slate-600">{formatDate(inv.issueDate)}</TableCell>
                   <TableCell className="text-slate-600">{formatDate(inv.dueDate)}</TableCell>
@@ -237,16 +240,10 @@ export const InvoiceListPage: React.FC = () => {
                     {formatMoney(inv.total, currency)}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <Link to={`/invoices/${inv.id}`}>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          aria-label="View invoice"
-                          className="p-1.5"
-                        >
-                          <Eye className="w-4 h-4" />
-                        </Button>
+                    <div className="inline-flex items-center justify-end gap-1 rounded-xl border border-slate-100 bg-slate-50/70 p-1">
+                      <Link to={`/invoices/${inv.id}`} aria-label="View invoice" title="View invoice"
+                        className="rounded-lg p-2 text-slate-500 transition hover:bg-indigo-50 hover:text-[#535C91]">
+                        <Eye className="w-4 h-4" />
                       </Link>
 
                       <Button
@@ -277,15 +274,9 @@ export const InvoiceListPage: React.FC = () => {
                           </Button>
                           )}
 
-                          <Link to={`/invoices/${inv.id}/edit`}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label="Edit draft invoice"
-                              className="p-1.5"
-                            >
-                              <Edit2 className="w-4 h-4" />
-                            </Button>
+                          <Link to={`/invoices/${inv.id}/edit`} aria-label="Edit draft invoice" title="Edit draft invoice"
+                            className="rounded-lg p-2 text-slate-500 transition hover:bg-indigo-50 hover:text-[#535C91]">
+                            <Edit2 className="w-4 h-4" />
                           </Link>
 
                           {currentRole === 'OWNER' && (
@@ -308,13 +299,12 @@ export const InvoiceListPage: React.FC = () => {
             </TableBody>
           </Table>
 
-          <Pagination
-            currentPage={page}
-            totalPages={pagination.totalPages}
-            totalItems={pagination.total}
-            onPageChange={setPage}
-            isLoading={isLoading}
-          />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 text-[11px] text-slate-400">
+            <span>Showing {(page - 1) * limit + 1}-{Math.min(page * limit, pagination.total)} of {pagination.total} invoices</span>
+            {pagination.totalPages > 1 ? (
+              <Pagination currentPage={page} totalPages={pagination.totalPages} totalItems={pagination.total} onPageChange={setPage} isLoading={isLoading} />
+            ) : <span>Newest invoices first</span>}
+          </div>
         </div>
       )}
       </div>

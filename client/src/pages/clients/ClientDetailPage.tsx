@@ -62,14 +62,14 @@ export const ClientDetailPage: React.FC = () => {
   // Fetch client projects
   const { data: projectsData } = useQuery({
     queryKey: ['projects', { clientId: id }],
-    queryFn: () => api.get<{ data: Project[] }>(`/projects?clientId=${id}&limit=50`),
+    queryFn: () => api.get<{ data: Project[]; pagination?: { total: number } }>(`/projects?clientId=${id}&limit=50`),
     enabled: Boolean(id),
   });
 
   // Fetch client invoices
   const { data: invoicesData } = useQuery({
     queryKey: ['invoices', { clientId: id }],
-    queryFn: () => api.get<{ data: Invoice[] }>(`/invoices?clientId=${id}&limit=50`),
+    queryFn: () => api.get<{ data: Invoice[]; pagination?: { total: number } }>(`/invoices?clientId=${id}&limit=50`),
     enabled: Boolean(id),
   });
 
@@ -111,14 +111,16 @@ export const ClientDetailPage: React.FC = () => {
     return <ErrorState error={fetchError} onRetry={refetch} title="Client not found" />;
   }
 
-  const projects = projectsData?.data || client.projects || [];
-  const invoices = invoicesData?.data || [];
+  const projects = Array.isArray(projectsData) ? projectsData as Project[] : projectsData?.data || client.recentProjects || client.projects || [];
+  const invoices: Invoice[] = Array.isArray(invoicesData) ? invoicesData : invoicesData?.data || [];
   const currency = activeOrg?.currency || 'USD';
   const isJoined = Boolean(
     client.userId || client.hasPortalAccess || client.portalUser || client.portalStatus === 'ACTIVE'
   );
 
-  const totalBilled = invoices.reduce((acc, inv) => acc + (Number(inv.total) || 0), 0);
+  const totalBilled = client.summary?.totalBilled ?? invoices.reduce((acc, inv) => acc + (Number(inv.total) || 0), 0);
+  const projectCount = projectsData?.pagination?.total ?? projects.length;
+  const invoiceCount = invoicesData?.pagination?.total ?? invoices.length;
 
   const initials = client.name
     .split(' ')
@@ -128,7 +130,7 @@ export const ClientDetailPage: React.FC = () => {
     .toUpperCase();
 
   return (
-    <div className="space-y-6 pb-12">
+    <div className="space-y-6 pb-10 animate-in fade-in duration-300 motion-reduce:animate-none">
       {/* 1. Top Navigation & Action Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <Link
@@ -168,7 +170,7 @@ export const ClientDetailPage: React.FC = () => {
               onClick={() => setIsEditModalOpen(true)}
               className="cursor-pointer font-bold"
             >
-              Edit Status
+              Edit Client
             </Button>
 
             <Button
@@ -184,80 +186,37 @@ export const ClientDetailPage: React.FC = () => {
         )}
       </div>
 
-      {/* 2. Client Profile Hero Banner (Brand Theme) */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] text-white p-6 sm:p-8 shadow-xl relative overflow-hidden">
-        {/* Subtle background glow */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-[#535C91]/15 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
-        <div className="absolute bottom-0 right-1/3 w-64 h-64 bg-[#1B1A55]/30 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          {/* Client Identity */}
-          <div className="flex items-start sm:items-center gap-5">
-            <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-br from-[#1B1A55] to-[#535C91] text-white font-black text-2xl sm:text-3xl flex items-center justify-center shrink-0 shadow-lg shadow-[#070F2B]/60 border border-[#535C91]/50 font-heading">
-              {initials}
-            </div>
-            <div className="space-y-1.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
-                {client.name}
-              </h1>
-
-              {client.company ? (
-                <p className="text-sm text-[#9290C3] flex items-center gap-2 font-medium">
-                  <Building className="w-4 h-4 text-[#9290C3] shrink-0" />
-                  <span>{client.company}</span>
-                </p>
-              ) : (
-                <p className="text-xs text-[#9290C3]">Individual Billing Account</p>
-              )}
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#15183F] to-[#1B1A55] p-6 sm:p-8 text-white">
+        <div aria-hidden="true" className="absolute -right-20 -top-40 h-96 w-96 rounded-full border-[48px] border-white/[0.025] pointer-events-none" />
+        <div className="relative flex flex-col xl:flex-row xl:items-center justify-between gap-7">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0"><div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-[#535C91]/60 border border-[#9290C3]/30 flex items-center justify-center shrink-0 text-2xl font-bold">{initials}</div>
+            <div className="min-w-0"><div className="flex items-center flex-wrap gap-3"><h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight break-words">{client.name}</h1><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold border ${client.status === 'ACTIVE' ? 'bg-emerald-400/10 border-emerald-400/20 text-emerald-200' : 'bg-white/5 border-white/15 text-slate-300'}`}>{client.status === 'ACTIVE' ? 'Active client' : 'Archived client'}</span></div>
+              <p className="flex items-center gap-2 text-sm text-indigo-200 mt-2"><Building className="w-4 h-4 shrink-0" /><span className="break-words">{client.company || 'Individual client'}</span></p>
+              <p className="text-xs text-slate-400 mt-2">Client since {formatDate(client.createdAt)}</p>
             </div>
           </div>
-
-          {/* Quick Metrics Bar */}
-          <div className="grid grid-cols-3 gap-3 sm:gap-4 bg-[#1B1A55]/70 border border-[#535C91]/40 rounded-xl p-3.5 sm:p-4 backdrop-blur-sm shadow-inner">
-            <div className="text-center px-2 sm:px-4 border-r border-[#535C91]/40">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-[#9290C3] block font-heading">
-                Projects
-              </span>
-              <span className="text-lg sm:text-xl font-black text-white mt-0.5 block font-heading">
-                {projects.length}
-              </span>
-            </div>
-            <div className="text-center px-2 sm:px-4 border-r border-slate-700/60">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Invoices
-              </span>
-              <span className="text-lg sm:text-xl font-black text-white mt-0.5 block">
-                {invoices.length}
-              </span>
-            </div>
-            <div className="text-center px-2 sm:px-4">
-              <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-                Total Billed
-              </span>
-              <span className="text-lg sm:text-xl font-black text-orange-400 mt-0.5 block">
-                {formatMoney(totalBilled, currency)}
-              </span>
-            </div>
+          <div className="grid grid-cols-3 gap-4 rounded-2xl border border-white/10 bg-white/5 p-5 xl:min-w-[340px]">
+            {[{ label: 'Projects', value: projectCount }, { label: 'Invoices', value: invoiceCount }, { label: 'Total billed', value: formatMoney(totalBilled, currency) }].map(m => <div key={m.label} className="min-w-0"><span className="block text-[10px] font-semibold uppercase tracking-wider text-[#A8ADD2]">{m.label}</span><span className="block text-lg sm:text-xl font-bold mt-2 tracking-tight break-words">{m.value}</span></div>)}
           </div>
         </div>
-      </div>
+      </section>
 
       {/* 3. Contact & Billing Information Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Email Card */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:border-slate-300 transition-all duration-200 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
               <Mail className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                 Contact Email
               </span>
               {client.email ? (
                 <a
                   href={`mailto:${client.email}`}
-                  className="text-sm font-bold text-slate-900 hover:text-blue-600 transition truncate block max-w-[200px]"
+                  className="text-sm font-semibold text-slate-800 hover:text-[#535C91] transition break-all block mt-1"
                   title={client.email}
                 >
                   {client.email}
@@ -272,33 +231,31 @@ export const ClientDetailPage: React.FC = () => {
         </div>
 
         {/* Phone Card */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:border-slate-300 transition-all duration-200 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
               <Phone className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                 Phone Number
               </span>
-              <span className="text-sm font-bold text-slate-900 block">
-                {client.phone || 'Not provided'}
-              </span>
+              {client.phone ? <a href={`tel:${client.phone}`} className="text-sm font-semibold text-slate-800 hover:text-[#535C91] break-all block mt-1">{client.phone}</a> : <span className="text-sm text-slate-400 block mt-1">Not provided</span>}
             </div>
           </div>
         </div>
 
         {/* Address Card */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-md shadow-slate-200/80 hover:shadow-lg hover:shadow-slate-300/70 hover:border-slate-300 transition-all duration-200 space-y-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-700 shrink-0">
               <MapPin className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0 flex-1">
               <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
                 Billing Address
               </span>
-              <span className="text-sm font-bold text-slate-900 block truncate max-w-[200px]" title={client.address || ''}>
+              <span className="text-sm font-semibold text-slate-800 block whitespace-pre-wrap break-words mt-1" title={client.address || ''}>
                 {client.address || 'Not provided'}
               </span>
             </div>
@@ -310,7 +267,7 @@ export const ClientDetailPage: React.FC = () => {
       {client.notes && (
         <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-md shadow-slate-200/80 space-y-2">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
-            <StickyNote className="w-4 h-4 text-orange-600" />
+            <StickyNote className="w-4 h-4 text-[#535C91]" />
             <span>Internal Client Notes</span>
           </div>
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed bg-slate-50 border border-slate-100 rounded-xl p-4 whitespace-pre-wrap">
@@ -319,16 +276,16 @@ export const ClientDetailPage: React.FC = () => {
         </div>
       )}
 
-      {/* 4. Associated Projects Section */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-md shadow-slate-200/80 space-y-5">
-        <div className="flex items-center justify-between">
+      {/* 4. Client projects Section */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-200 flex items-center justify-center text-blue-600 shrink-0">
               <FolderKanban className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Associated Projects</h2>
-              <p className="text-xs text-slate-500">Projects linked directly to {client.name}</p>
+              <h2 className="text-base font-bold text-slate-900">Client projects</h2>
+              <p className="text-xs text-slate-500">Projects and delivery status for {client.name}</p>
             </div>
           </div>
           <Link to="/projects">
@@ -350,13 +307,13 @@ export const ClientDetailPage: React.FC = () => {
             <p className="text-xs text-slate-400">Create a new project and assign it to this client.</p>
           </div>
         ) : (
-          <Table>
-            <TableHeader>
+          <Table className="min-w-[600px]">
+            <TableHeader className="bg-blue-50 text-[#535C91] border-b border-blue-100 shadow-none">
               <TableRow>
-                <TableHead>Project Name</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Budget</TableHead>
-                <TableHead>Created Date</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Project Name</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Status</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Budget</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Created Date</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -386,22 +343,22 @@ export const ClientDetailPage: React.FC = () => {
       </div>
 
       {/* 5. Associated Invoices Section */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 sm:p-7 shadow-md shadow-slate-200/80 space-y-5">
-        <div className="flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900">Billing & Invoices</h2>
-              <p className="text-xs text-slate-500">Invoices issued to {client.name}</p>
+              <h2 className="text-base font-bold text-slate-900">Client invoices</h2>
+              <p className="text-xs text-slate-500">Recent billing records for {client.name}</p>
             </div>
           </div>
           <Link to="/invoices/new">
             <Button
               variant="secondary"
               size="sm"
-              leftIcon={<Plus className="w-4 h-4 text-orange-600" />}
+              leftIcon={<Plus className="w-4 h-4 text-[#535C91]" />}
               className="cursor-pointer font-bold shadow-sm"
             >
               Create Invoice
@@ -416,13 +373,13 @@ export const ClientDetailPage: React.FC = () => {
             <p className="text-xs text-slate-400">Issue an invoice to request payments from this client.</p>
           </div>
         ) : (
-          <Table>
-            <TableHeader>
+          <Table className="min-w-[600px]">
+            <TableHeader className="bg-blue-50 text-[#535C91] border-b border-blue-100 shadow-none">
               <TableRow>
-                <TableHead>Invoice #</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead>Total Amount</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Invoice #</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Status</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Due Date</TableHead>
+                <TableHead className="text-[#535C91] text-[10px]">Total Amount</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

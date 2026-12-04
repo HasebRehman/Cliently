@@ -1,3 +1,4 @@
+import { BrandLogo } from '../../components/ui/BrandLogo.js';
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -84,9 +85,7 @@ export const ResetPasswordPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex w-12 h-12 rounded-2xl bg-blue-600 items-center justify-center font-black text-2xl text-white shadow-lg shadow-blue-600/20 mb-4">
-          C
-        </div>
+        <BrandLogo className="w-14 h-14 mb-4" />
         <h2 className="text-2xl font-black tracking-tight text-slate-900">Create new password</h2>
         <p className="mt-1 text-xs text-slate-500 font-medium">Please enter and confirm your new password below.</p>
       </div>

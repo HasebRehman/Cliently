@@ -1,4 +1,7 @@
-import React, { useState } from 'react';
+import { api } from '../../lib/apiClient.js';
+import { AuthLayout } from './AuthLayout.js';
+import { PasswordInput } from '../../components/ui/PasswordInput.js';
+import React, { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -9,7 +12,7 @@ import { Input } from '../../components/ui/Input.js';
 import { Button } from '../../components/ui/Button.js';
 import { validateRedirectUrl } from '../../lib/security.js';
 import { getFriendlyErrorMessage } from '../../lib/utils.js';
-import { LogIn, Lock, Mail, AlertCircle } from 'lucide-react';
+import { LogIn, Lock, Mail, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const loginSchema = z.object({
   email: z.string().min(1, 'Email is required').email('Invalid email address').toLowerCase().trim(),
@@ -32,6 +35,32 @@ export const LoginPage: React.FC = () => {
   const safeRedirectUrl = validateRedirectUrl(redirectParam, '/dashboard');
   const isRevoked = searchParams.get('revoked') === 'true';
   const revocationReason = searchParams.get('reason');
+  const [showRevocationNotice, setShowRevocationNotice] = useState(isRevoked);
+  const [noticeToken, setNoticeToken] = useState(() => {
+    try { return localStorage.getItem('cliently:access-notice'); } catch { return null; }
+  });
+  const [accessStatus, setAccessStatus] = useState<string | null>(null);
+  useEffect(() => {
+    if (!noticeToken) return;
+    let active = true;
+    const check = async () => {
+      try {
+        const result = await api.post<{ status: string }>('/auth/access-notice', { token: noticeToken }, { skipAuth: true, skipOrgHeader: true });
+        if (active) { setAccessStatus(result.status); setShowRevocationNotice(true); }
+      } catch (error: any) {
+        if (active && error.status === 400) {
+          try { localStorage.removeItem('cliently:access-notice'); } catch { /* Storage unavailable. */ }
+          setNoticeToken(null); setAccessStatus(null); setShowRevocationNotice(false);
+        }
+      }
+    };
+    void check();
+    const timer = window.setInterval(check, 30000);
+    const onFocus = () => void check();
+    window.addEventListener('focus', onFocus);
+    return () => { active = false; clearInterval(timer); window.removeEventListener('focus', onFocus); };
+  }, [noticeToken]);
+
 
   const {
     register,
@@ -44,11 +73,18 @@ export const LoginPage: React.FC = () => {
   const onSubmit = async (data: LoginFormData) => {
     try {
       setFormError(null);
+      setShowRevocationNotice(false);
       setIsSubmitting(true);
       await login(data.email, data.password, searchParams.get('organizationId') || undefined);
+      try { localStorage.removeItem('cliently:access-notice'); } catch { /* Storage unavailable. */ }
+      setNoticeToken(null);
       success('Logged in successfully');
       navigate(safeRedirectUrl, { replace: true });
     } catch (err: any) {
+      if (err.code === 'CLIENT_ARCHIVED' && err.details?.accessNoticeToken) {
+        try { localStorage.setItem('cliently:access-notice', err.details.accessNoticeToken); } catch { /* Storage unavailable. */ }
+        setNoticeToken(err.details.accessNoticeToken); setAccessStatus('ARCHIVED'); setShowRevocationNotice(true);
+      }
       const msg = getFriendlyErrorMessage(err);
       setFormError(msg);
     } finally {
@@ -57,26 +93,15 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex w-12 h-12 rounded-2xl bg-blue-600 items-center justify-center font-black text-2xl text-white shadow-lg shadow-blue-600/20 mb-4">
-          C
-        </div>
-        <h2 className="text-2xl font-black tracking-tight text-slate-900">Sign in to Cliently</h2>
-        <p className="mt-1 text-xs text-slate-500 font-medium">
-          Or{' '}
-          <Link to="/register" className="font-bold text-blue-600 hover:text-blue-700 transition">
-            create a new organization account
-          </Link>
-        </p>
-      </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white border border-slate-200 py-8 px-6 shadow-xl rounded-3xl sm:px-10">
-          {isRevoked && (
-            <div className="mb-6 p-3.5 bg-orange-50 border border-orange-200 rounded-2xl flex items-start gap-3 text-orange-800 text-xs font-medium animate-in fade-in">
-              <AlertCircle className="w-4 h-4 shrink-0 text-orange-600 mt-0.5" />
-              <span>{revocationReason || 'Your session has ended or access was removed by the organization owner.'}</span>
+    <AuthLayout
+      title="Welcome back."
+      description="Sign in to stay connected with your clients and your work."
+      footer={<>New to Cliently? <Link to="/register" className="font-bold text-[#535C91] hover:text-[#1B1A55]">Create an account</Link></>}
+    >
+          {showRevocationNotice && (
+            <div role="status" className={`mb-6 p-3.5 border rounded-2xl flex items-start gap-3 text-xs font-medium ${accessStatus === 'ACTIVE' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-orange-50 border-orange-200 text-orange-800'}`}>
+              {accessStatus === 'ACTIVE' ? <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" /> : <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />}
+              <span>{accessStatus === 'ACTIVE' ? 'Your access has been restored. You can now sign in to your account.' : accessStatus === 'ARCHIVED' ? 'Your client access is archived by the organization owner. You cannot access this workspace until it is reactivated.' : revocationReason || 'Your account access has been removed by the organization owner.'}</span>
             </div>
           )}
 
@@ -87,7 +112,7 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <Input
               type="email"
               label="Email Address"
@@ -101,19 +126,19 @@ export const LoginPage: React.FC = () => {
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">Password</label>
+                <label htmlFor="login-password" className="block text-xs font-bold text-slate-800">Password <span className="text-rose-500">*</span></label>
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-bold text-blue-600 hover:text-blue-700 transition"
+                  className="text-xs font-bold text-[#535C91] hover:text-[#1B1A55] transition"
                 >
                   Forgot password?
                 </Link>
               </div>
-              <Input
-                type="password"
+              <PasswordInput
+                id="login-password"
                 required
                 autoComplete="current-password"
-                placeholder="••••••••"
+                placeholder="Enter your password"
                 leftAddon={<Lock className="w-4 h-4" />}
                 error={errors.password?.message}
                 {...register('password')}
@@ -124,7 +149,7 @@ export const LoginPage: React.FC = () => {
               <Button
                 type="submit"
                 variant="primary"
-                className="w-full"
+                className="w-full py-3"
                 size="md"
                 isLoading={isSubmitting}
                 leftIcon={<LogIn className="w-4 h-4" />}
@@ -133,14 +158,6 @@ export const LoginPage: React.FC = () => {
               </Button>
             </div>
           </form>
-
-          <div className="mt-6 pt-6 border-t border-slate-100 text-center">
-            <p className="text-[11px] text-slate-400 font-medium">
-              Protected by enterprise OAuth 2.0 & secure httpOnly session cookies.
-            </p>
-          </div>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 };

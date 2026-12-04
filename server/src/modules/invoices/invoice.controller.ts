@@ -2,6 +2,13 @@ import { Request, Response, NextFunction } from 'express';
 import { invoiceService } from './invoice.service.js';
 
 export class InvoiceController {
+  async updateStatus(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const invoice = await invoiceService.updateStatus(req.ctx!, req.params.id, req.body.status);
+      res.status(200).json({ success: true, data: invoice });
+    } catch (error) { next(error); }
+  }
+
   async createInvoice(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const invoice = await invoiceService.createInvoice(req.ctx!, req.body);

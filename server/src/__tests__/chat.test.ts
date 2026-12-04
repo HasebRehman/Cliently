@@ -6,6 +6,7 @@ import { TenantContext } from '../types/express.js';
 
 vi.mock('../lib/prisma.js', () => {
   const mockPrisma = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     membership: {
       findMany: vi.fn(),
       findFirst: vi.fn(),
@@ -57,6 +58,7 @@ describe('Chat Module - Strict Role Permissions, Group Rooms, and Read Receipts'
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(prisma.chatRoom.findFirst).mockReset();
   });
 
   it('excludes meeting records when selecting conversation previews', async () => {
@@ -204,6 +206,26 @@ describe('Chat Module - Strict Role Permissions, Group Rooms, and Read Receipts'
       expect(group.type).toBe(ChatRoomType.GROUP);
       expect(group.name).toBe('Project Apollo Updates');
       expect(group.participantsCount).toBe(3);
+    });
+
+    it('reuses the original group when removed or additional members are selected again', async () => {
+      vi.mocked(prisma.membership.findMany).mockResolvedValueOnce([
+        { userId: 'owner-1' }, { userId: 'member-1' }, { userId: 'client-1' },
+      ] as any);
+      vi.mocked(prisma.chatRoom.findFirst).mockResolvedValueOnce({ id: 'original-room' } as any);
+      const add = vi.spyOn(chatService, 'addParticipants').mockResolvedValueOnce({ id: 'original-room' } as any);
+      try {
+        const result = await chatService.createGroupChat(ownerCtx, {
+          name: '  Project Apollo Updates  ', memberIds: ['member-1', 'client-1'],
+        });
+        expect(result.id).toBe('original-room');
+        expect(prisma.chatRoom.create).not.toHaveBeenCalled();
+        expect(add).toHaveBeenCalledWith(ownerCtx, 'original-room', ['owner-1', 'member-1', 'client-1']);
+        expect(prisma.chatRoom.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+          where: { organizationId: orgId, type: ChatRoomType.GROUP, name: { equals: 'Project Apollo Updates', mode: 'insensitive' } },
+        }));
+        expect(prisma.$queryRaw).toHaveBeenCalled();
+      } finally { add.mockRestore(); }
     });
 
     it('blocks non-owner from creating group chat', async () => {

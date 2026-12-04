@@ -1,3 +1,5 @@
+import { signalNotificationChanges } from '../modules/notifications/notification.middleware.js';
+import notificationRoutes from '../modules/notifications/notification.routes.js';
 import { Router } from 'express';
 import healthRoutes from './health.routes.js';
 import authRoutes from '../modules/auth/auth.routes.js';
@@ -12,6 +14,7 @@ import meetingRoutes from '../modules/meetings/meeting.routes.js';
 import taskRoutes from '../modules/tasks/task.routes.js';
 
 const apiRouter = Router();
+apiRouter.use(signalNotificationChanges);
 
 // 1. Health Endpoints
 apiRouter.use('/health', healthRoutes);
@@ -46,6 +49,7 @@ apiRouter.use('/meetings', meetingRoutes);
 
 // 11. Tasks Endpoints
 apiRouter.use('/tasks', taskRoutes);
+apiRouter.use('/notifications', notificationRoutes);
 
 // Root API welcome endpoint
 apiRouter.get('/', (_req, res) => {

@@ -116,28 +116,25 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 md:p-8 animate-in fade-in duration-200"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh] text-slate-800 animate-in zoom-in-95 duration-200">
+      <div className="w-full max-w-lg bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] sm:max-h-[82vh] text-slate-800 animate-in zoom-in-95 duration-200">
         {/* Header - Matching App Theme */}
-        <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
+        <div className="p-5 sm:p-6 border-b border-slate-800 bg-slate-900 text-white flex items-start justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-xl bg-slate-800 text-blue-400 border border-slate-700 flex items-center justify-center shadow-inner">
-              <Users className="w-5 h-5" />
-            </div>
             <div>
-              <h3 className="text-base font-bold text-white tracking-tight">Create Group Chat</h3>
-              <p className="text-xs text-slate-400">Add members and clients together in one room</p>
+              <h3 className="text-lg font-bold text-white tracking-tight">Create Group Chat</h3>
+              <p className="text-xs text-slate-300 mt-1">Add members and clients together in one room</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+            className="text-slate-400 hover:text-white transition p-1.5 rounded-xl hover:bg-slate-800 ml-4 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-700"
           >
             <X className="w-5 h-5" />
           </button>
@@ -145,7 +142,7 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-          <div className="p-6 space-y-4 overflow-y-auto no-scrollbar flex-1">
+          <div className="p-5 sm:p-6 space-y-5 overflow-y-auto no-scrollbar flex-1">
             {error && (
               <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl font-medium">
                 {error}
@@ -153,7 +150,7 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
             )}
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Group Name *
               </label>
               <input
@@ -162,12 +159,12 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
                 placeholder="e.g. Project Apollo Updates, Client Collaboration"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition"
+                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#9290C3] focus:ring-2 focus:ring-[#535C91]/10 transition"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+              <label className="block text-sm font-semibold text-slate-800 mb-1.5">
                 Description (Optional)
               </label>
               <textarea
@@ -175,7 +172,7 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
                 placeholder="Brief topic or guidelines for this group..."
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="w-full bg-white border border-slate-300 rounded-xl px-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600 focus:ring-1 focus:ring-blue-600 resize-none transition"
+                className="w-full bg-white border border-slate-200 rounded-xl px-4 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#9290C3] focus:ring-2 focus:ring-[#535C91]/10 resize-none transition"
               />
             </div>
 
@@ -209,14 +206,14 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
               </div>
 
               {/* User Selection List */}
-              <div className="max-h-48 overflow-y-auto no-scrollbar border border-slate-200 rounded-2xl bg-slate-50/50 p-2 space-y-1">
+              <div className="max-h-48 overflow-y-auto no-scrollbar border border-slate-200 rounded-2xl bg-blue-50/50 p-2 space-y-2">
                 {isLoadingUsers ? (
                   <div className="py-6 flex items-center justify-center gap-2 text-slate-500 text-xs font-medium">
                     <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                     <span>Loading available users...</span>
                   </div>
                 ) : filteredUsers.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-slate-400 font-medium">
+                  <div className="py-6 text-center text-xs text-slate-500 font-medium">
                     No matching users found.
                   </div>
                 ) : (
@@ -235,7 +232,7 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
                         )}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-7 h-7 rounded-full bg-blue-100 border border-blue-200 flex items-center justify-center text-[10px] font-bold text-blue-700 overflow-hidden flex-shrink-0">
+                          <div className="w-9 h-9 rounded-xl bg-blue-100 border border-blue-200 flex items-center justify-center text-[10px] font-bold text-blue-700 overflow-hidden flex-shrink-0">
                             {item.avatarUrl ? (
                               <img src={item.avatarUrl} alt={cleanName} className="w-full h-full object-cover" />
                             ) : (
@@ -278,19 +275,19 @@ export const NewGroupChatModal: React.FC<NewGroupChatModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="p-4 px-6 border-t border-slate-100 flex items-center justify-end gap-3 bg-slate-50/50">
+          <div className="px-5 sm:px-6 py-3.5 border-t border-slate-100 flex items-center justify-end gap-3 bg-white shrink-0">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-200/60 transition-colors"
+              className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 shadow-sm transition-colors cursor-pointer disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting || selectedUserIds.length === 0}
-              className="px-5 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md shadow-blue-600/20 transition-all flex items-center gap-2 disabled:opacity-50"
+              className="px-4 py-2 rounded-xl text-sm font-semibold bg-gradient-to-r from-[#1B1A55] to-[#535C91] text-white shadow-md shadow-[#1B1A55]/20 transition-all flex items-center gap-2 disabled:opacity-50"
             >
               {isSubmitting ? (
                 <>

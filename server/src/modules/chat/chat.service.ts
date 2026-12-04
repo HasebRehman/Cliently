@@ -216,7 +216,21 @@ export class ChatService {
       throw new AppError('One or more selected members are invalid.', 400, 'INVALID_GROUP_MEMBERS');
     }
 
-    const groupRoom = await prisma.chatRoom.create({
+    const result = await prisma.$transaction(async (tx) => {
+      // Serialize creation for this workspace and name across server instances.
+      const identity = `${ctx.organizationId}:group:${name.trim().toLowerCase()}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${identity}, 0))::text`;
+      const existing = await tx.chatRoom.findFirst({
+        where: {
+          organizationId: ctx.organizationId,
+          type: ChatRoomType.GROUP,
+          name: { equals: name.trim(), mode: 'insensitive' },
+        },
+        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      });
+      if (existing) return { created: null, existingId: existing.id };
+      const created = await tx.chatRoom.create({
       data: {
         organizationId: ctx.organizationId,
         type: ChatRoomType.GROUP,
@@ -243,6 +257,12 @@ export class ChatService {
         },
       },
     });
+      return { created, existingId: null };
+    });
+    if (result.existingId) {
+      return this.addParticipants(ctx, result.existingId, uniqueUserIds);
+    }
+    const groupRoom = result.created!;
 
     // Notify all participants
     uniqueUserIds.forEach((uid) => {

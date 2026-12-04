@@ -1,3 +1,4 @@
+import { recordNotificationActivities } from '../notifications/notification.service.js';
 import { Request, Response, NextFunction } from 'express';
 import { meetingService } from './meeting.service.js';
 
@@ -18,6 +19,7 @@ export class MeetingController {
     try {
       const projectId = req.params.projectId || req.params.id || req.body.projectId;
       const result = await meetingService.createInstantMeeting(req.ctx!, projectId, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'MEETING_STARTED', entity: 'MEETING', entityId: result.meeting.id }]);
       res.status(201).json({
         success: true,
         data: result,
@@ -30,6 +32,7 @@ export class MeetingController {
   async scheduleMeeting(req: Request, res: Response, next: NextFunction) {
     try {
       const result = await meetingService.scheduleMeeting(req.ctx!, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'MEETING_SCHEDULED', entity: 'MEETING', entityId: result.id }]);
       res.status(201).json({
         success: true,
         data: result,
@@ -58,6 +61,7 @@ export class MeetingController {
     try {
       const { id } = req.params;
       const result = await meetingService.endMeeting(req.ctx!, id);
+      await recordNotificationActivities(req.ctx!, [{ action: 'MEETING_ENDED', entity: 'MEETING', entityId: id }]);
       res.json({
         success: true,
         data: result,

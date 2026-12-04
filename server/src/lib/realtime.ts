@@ -1,3 +1,4 @@
+import { createAccessNotice } from './accessNotice.js';
 import { Response } from 'express';
 
 interface SseClient {
@@ -39,6 +40,7 @@ export function broadcastSessionRevoked(userId: string, organizationId?: string,
 
   const payload = JSON.stringify({
     type: 'SESSION_REVOKED',
+    ...(organizationId ? { accessNoticeToken: createAccessNotice(userId, organizationId) } : {}),
     userId,
     organizationId,
     message: message || 'Your access has been revoked by the organization owner.',
