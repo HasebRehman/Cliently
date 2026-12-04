@@ -703,7 +703,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                     onChange={(val) => setValue('deadline', val, { shouldValidate: true })}
                     error={errors.deadline?.message}
                     placeholder="Select target deadline..."
-                    position="bottom"
+                    position="auto"
                   />
                 </div>
               </div>
@@ -798,7 +798,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                     onChange={(val) => setValue('deadline', val, { shouldValidate: true })}
                     error={errors.deadline?.message}
                     placeholder="Select target deadline..."
-                    position="bottom"
+                    position="auto"
                   />
                 </div>
               </div>
@@ -905,7 +905,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                     onChange={(val) => setValue('deadline', val, { shouldValidate: true })}
                     error={errors.deadline?.message}
                     placeholder="Select target deadline..."
-                    position="bottom"
+                    position="auto"
                   />
                 </div>
               </>
@@ -1154,7 +1154,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                         value={m.deadline}
                         onChange={(val) => handleUpdateMilestone(idx, 'deadline', val)}
                         placeholder="Select phase deadline..."
-                        position="bottom"
+                        position="auto"
                       />
                     </div>
                     <div>

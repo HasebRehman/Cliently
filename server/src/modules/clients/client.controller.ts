@@ -2,6 +2,10 @@ import { Request, Response, NextFunction } from 'express';
 import { clientService } from './client.service.js';
 
 export class ClientController {
+  async getSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try { res.json({ success: true, data: await clientService.getSummary(req.ctx!) }); } catch (error) { next(error); }
+  }
+
   async createClient(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const client = await clientService.createClient(req.ctx!, req.body);

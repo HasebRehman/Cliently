@@ -21,7 +21,12 @@ describe('Project team assignment', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Add Team Member' }));
   await screen.findByRole('button', { name: 'Team member' });
   fireEvent.click(screen.getByRole('button', { name: 'Team member' }));
-  fireEvent.click(await screen.findByRole('option', { name: /Hassan Rehman/ }));
+  const menu = await screen.findByRole('listbox', { name: 'Team member' });
+  expect(menu.parentElement).toBe(document.body);
+  expect(screen.getByRole('dialog')).not.toContainElement(menu);
+  expect(menu).toHaveStyle({ position: 'fixed', zIndex: 1000 });
+  fireEvent.click(screen.getByRole('option', { name: /Hassan Rehman/ }));
+  expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Assign to Project' }));
   await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/members/membership', { projectIds: ['another-project', 'old-project', 'new-project'] }));
   await waitFor(() => expect(mocks.success).toHaveBeenCalled());

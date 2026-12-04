@@ -1,3 +1,4 @@
+import { createAccessNotice } from '../../lib/accessNotice.js';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { Role, SubscriptionPlan, SubscriptionStatus } from '@prisma/client';
@@ -146,6 +147,12 @@ export class AuthService {
 
     if (!isPasswordValid) {
       throw new AppError(genericErrorMessage, 401, 'INVALID_CREDENTIALS');
+    }
+
+    // A suspended client must not receive a new session while archived.
+    if (user.memberships.length === 0) {
+      const archived = await prisma.client.findFirst({ where: { userId: user.id, status: 'ARCHIVED' }, select: { organizationId: true } });
+      if (archived) throw new AppError('Your client access is archived. Please contact the organization owner.', 403, 'CLIENT_ARCHIVED', { accessNoticeToken: createAccessNotice(user.id, archived.organizationId) });
     }
 
     // Reset failed login counter and unlock status on success if present

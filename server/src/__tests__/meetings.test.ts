@@ -11,6 +11,7 @@ vi.mock('../utils/jaasToken.js', () => ({ requireJaasConfiguration: vi.fn(), gen
 // Mock Prisma
 vi.mock('../lib/prisma.js', () => {
   const mockPrisma = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     refreshToken: {
       findUnique: vi.fn(),
     },
@@ -52,6 +53,7 @@ vi.mock('../lib/prisma.js', () => {
     chatMessage: {
       create: vi.fn(),
     },
+    activityLog: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
     $transaction: vi.fn((callback) => {
       if (typeof callback === 'function') {
         return callback(mockPrisma);
@@ -244,6 +246,7 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.data.meeting.id).toBe('meeting-123');
+      expect(prisma.activityLog.createMany).toHaveBeenCalledWith({ data: [{ organizationId: orgId, userId: 'user-owner-1', action: 'MEETING_STARTED', entity: 'MEETING', entityId: 'meeting-123' }] });
       expect(res.body.data.meeting.status).toBe('live');
       expect(res.body.data.meeting.provider).toBe('jitsi');
       expect(res.body.data.meeting.meetLink).toContain('/meetings?join=meeting-123');

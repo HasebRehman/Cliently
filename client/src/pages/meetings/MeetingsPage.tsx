@@ -21,6 +21,7 @@ import {
   ClockAlert,
 } from 'lucide-react';
 import { Pagination } from '../../components/ui/Pagination.js';
+import { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../components/ui/Table.js';
 import { cn } from '../../lib/utils.js';
 
 export const MeetingsPage: React.FC = () => {
@@ -48,7 +49,7 @@ export const MeetingsPage: React.FC = () => {
   const [filter, setFilter] = useState<'ALL' | 'SCHEDULED' | 'LIVE' | 'ENDED' | 'EXPIRED'>('ALL');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 10;
+  const pageSize = 7;
 
   const [showStartModal, setShowStartModal] = useState(false);
   const [showScheduleModal, setShowScheduleModal] = useState(false);
@@ -142,18 +143,23 @@ export const MeetingsPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-12 animate-in fade-in duration-200">
       {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl text-white">
+      <div className="rounded-2xl bg-gradient-to-br from-[#070F2B] via-[#0c163d] to-[#1B1A55] border border-[#1B1A55] p-6 sm:p-7 shadow-xl text-white">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-          <div className="space-y-1.5 max-w-xl">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
-              Meetings
-            </h1>
-            <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
-              Start a Jitsi video meeting or schedule a room with email invitations and reminders.
-            </p>
+          <div className="flex items-start gap-4 max-w-xl">
+            <div className="rounded-2xl bg-[#1B1A55] border border-[#535C91]/50 p-3.5 shadow-inner shrink-0 hidden sm:flex">
+              <Video className="w-6 h-6 text-[#9290C3]" />
+            </div>
+            <div className="space-y-1.5">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
+                Meetings
+              </h1>
+              <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
+                Launch instant video meetings or schedule rooms with Google Calendar sync and reminders.
+              </p>
+            </div>
           </div>
 
-          {currentRole !== 'CLIENT' && (
+          {currentRole === 'OWNER' && (
             <div className="flex items-center gap-3 flex-wrap">
               <button
                 type="button"
@@ -223,18 +229,8 @@ export const MeetingsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Section Container with Dark Table Header */}
+      {/* 3. Section Container with Light Blue Table Header */}
       <div className="rounded-2xl bg-white border border-slate-200/90 shadow-md shadow-slate-200/80 overflow-hidden min-h-[380px] flex flex-col">
-        {/* Dark Header Bar */}
-        <div className="bg-[#070F2B] text-white px-6 py-3.5 text-[11px] font-bold uppercase tracking-wider hidden md:grid md:grid-cols-12 md:gap-4 items-center font-heading">
-          <div className="col-span-4">Meeting / Title</div>
-          <div className="col-span-2">Project</div>
-          <div className="col-span-2">Host & Attendees</div>
-          <div className="col-span-2">Date & Time</div>
-          <div className="col-span-1">Status</div>
-          <div className="col-span-1 text-right">Actions</div>
-        </div>
-
         {/* Table / List Body */}
         <div key={filter} className="tab-transition flex-1 flex flex-col">
           {isLoading ? (
@@ -260,186 +256,192 @@ export const MeetingsPage: React.FC = () => {
                     : 'No meetings found'}
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                  {currentRole !== 'CLIENT'
+                  {currentRole === 'OWNER'
                     ? 'Use the header buttons above to schedule a meeting or launch an instant video conference.'
-                    : 'Meetings will appear here as soon as they are scheduled by your team.'}
+                    : 'Meetings will appear here as soon as they are scheduled by the workspace owner.'}
                 </p>
               </div>
             </div>
           ) : (
             <div className="flex-1 flex flex-col justify-between">
-              <div className="divide-y divide-slate-100 max-h-[500px] overflow-y-auto no-scrollbar">
-                {paginatedMeetings.map((meeting) => {
-                  const effectiveStatus = getEffectiveStatus(meeting, currentTime);
-                  const isLive = effectiveStatus === 'live';
-                  const isScheduled = effectiveStatus === 'scheduled';
-                  const isExpired = effectiveStatus === 'expired';
-                  const isCancelled = effectiveStatus === 'cancelled';
+              <div className="overflow-x-auto no-scrollbar">
+                <table className="w-full min-w-full text-left text-sm text-slate-700">
+                  <TableHeader className="bg-[#EEF4FF] text-[#1B1A55] border-b border-[#DCE7FE] shadow-none">
+                    <TableRow>
+                      <TableHead className="text-[#1B1A55]">Meeting / Title</TableHead>
+                      <TableHead className="text-[#1B1A55]">Project</TableHead>
+                      <TableHead className="text-[#1B1A55]">Date &amp; Time</TableHead>
+                      <TableHead className="text-[#1B1A55]">Status</TableHead>
+                      <TableHead className="text-right text-[#1B1A55]">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedMeetings.map((meeting) => {
+                      const effectiveStatus = getEffectiveStatus(meeting, currentTime);
+                      const isLive = effectiveStatus === 'live';
+                      const isScheduled = effectiveStatus === 'scheduled';
+                      const isExpired = effectiveStatus === 'expired';
+                      const isCancelled = effectiveStatus === 'cancelled';
 
-                  const projectName =
-                    meeting.projectName || (meeting as any).project?.name || 'General Meeting';
-                  const hostName =
-                    meeting.host?.name || (meeting as any).hostName || 'Team Host';
-                  const attendeesCount =
-                    meeting.attendees?.length || (meeting as any).attendeesCount || 1;
+                      const projectName =
+                        meeting.projectName || (meeting as any).project?.name || 'General Meeting';
 
-                  const startMs = new Date(meeting.startTime).getTime();
-                  const endMs = meeting.endTime
-                    ? new Date(meeting.endTime).getTime()
-                    : startMs + 60 * 60 * 1000;
-                  const timeDiffMs = startMs - currentTime;
-                  
-                  // Unlock join 10 minutes before start time until end time
-                  const isJoinWindow = isLive || (isScheduled && currentTime >= startMs - 10 * 60 * 1000 && currentTime <= endMs);
-                  const isFutureLocked = isScheduled && currentTime < startMs - 10 * 60 * 1000;
+                      const startMs = new Date(meeting.startTime).getTime();
+                      const endMs = meeting.endTime
+                        ? new Date(meeting.endTime).getTime()
+                        : startMs + 60 * 60 * 1000;
+                      const timeDiffMs = startMs - currentTime;
 
-                  const startDate = new Date(meeting.startTime);
-                  const formattedDate = startDate.toLocaleDateString([], {
-                    weekday: 'short',
-                    month: 'short',
-                    day: 'numeric',
-                  });
-                  const formattedTime = startDate.toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  });
+                      // Unlock join 10 minutes before start time until end time
+                      const isJoinWindow = isLive || (isScheduled && currentTime >= startMs - 10 * 60 * 1000 && currentTime <= endMs);
+                      const isFutureLocked = isScheduled && currentTime < startMs - 10 * 60 * 1000;
 
-                  // Countdown formatting
-                  let countdownText = '';
-                  if (isScheduled && timeDiffMs > 0) {
-                    const diffHours = Math.floor(timeDiffMs / (1000 * 60 * 60));
-                    const diffMinutes = Math.floor((timeDiffMs % (1000 * 60 * 60)) / (1000 * 60));
-                    if (diffHours > 24) {
-                      const diffDays = Math.floor(diffHours / 24);
-                      countdownText = `in ${diffDays}d`;
-                    } else if (diffHours > 0) {
-                      countdownText = `in ${diffHours}h ${diffMinutes}m`;
-                    } else {
-                      countdownText = `in ${diffMinutes}m`;
-                    }
-                  }
+                      const startDate = new Date(meeting.startTime);
+                      const formattedDate = startDate.toLocaleDateString([], {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                      });
+                      const formattedTime = startDate.toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      });
 
-                  return (
-                    <div
-                      key={meeting.id}
-                      className="px-6 py-4 flex flex-col md:grid md:grid-cols-12 md:gap-4 items-start md:items-center hover:bg-slate-50/80 transition-colors gap-3"
-                    >
-                      {/* Meeting Title */}
-                      <div className="col-span-4 flex items-center gap-3 min-w-0">
-                        <div className={cn(
-                          'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border',
-                          isLive
-                            ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
-                            : isScheduled
-                            ? 'bg-blue-50 text-blue-600 border-blue-200'
-                            : isExpired
-                            ? 'bg-rose-50 text-rose-600 border-rose-200'
-                            : 'bg-slate-100 text-slate-500 border-slate-200'
-                        )}>
-                          {isLive ? (
-                            <Radio className="w-5 h-5 animate-pulse text-emerald-600" />
-                          ) : isScheduled ? (
-                            <Calendar className="w-5 h-5 text-blue-600" />
-                          ) : isExpired ? (
-                            <ClockAlert className="w-5 h-5 text-rose-600" />
-                          ) : (
-                            <CheckCircle2 className="w-5 h-5 text-slate-500" />
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-slate-900 truncate">
-                            {meeting.title || 'Team Meeting'}
-                          </p>
-                          <p className="text-[11px] text-slate-400 truncate">
-                            ID: {meeting.id.slice(0, 8)}
-                          </p>
-                        </div>
-                      </div>
+                      // Countdown formatting
+                      let countdownText = '';
+                      if (isScheduled && timeDiffMs > 0) {
+                        const diffHours = Math.floor(timeDiffMs / (1000 * 60 * 60));
+                        const diffMinutes = Math.floor((timeDiffMs % (1000 * 60 * 60)) / (1000 * 60));
+                        if (diffHours > 24) {
+                          const diffDays = Math.floor(diffHours / 24);
+                          countdownText = `in ${diffDays}d`;
+                        } else if (diffHours > 0) {
+                          countdownText = `in ${diffHours}h ${diffMinutes}m`;
+                        } else {
+                          countdownText = `in ${diffMinutes}m`;
+                        }
+                      }
 
-                      {/* Project */}
-                      <div className="col-span-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold truncate max-w-[160px]">
-                          <FolderKanban className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          <span className="truncate">{projectName}</span>
-                        </span>
-                      </div>
+                      return (
+                        <TableRow key={meeting.id}>
+                          {/* Meeting Title */}
+                          <TableCell>
+                            <div className="flex items-center gap-3 min-w-[200px]">
+                              <div className={cn(
+                                'w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border',
+                                isLive
+                                  ? 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                                  : isScheduled
+                                  ? 'bg-[#EEF4FF] text-[#1B1A55] border-[#DCE7FE]'
+                                  : isExpired
+                                  ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                  : 'bg-slate-100 text-slate-500 border-slate-200'
+                              )}>
+                                {isLive ? (
+                                  <Radio className="w-5 h-5 animate-pulse text-emerald-600" />
+                                ) : isScheduled ? (
+                                  <Calendar className="w-5 h-5 text-[#535C91]" />
+                                ) : isExpired ? (
+                                  <ClockAlert className="w-5 h-5 text-rose-600" />
+                                ) : (
+                                  <CheckCircle2 className="w-5 h-5 text-slate-500" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-bold text-slate-900 truncate max-w-[240px]">
+                                  {meeting.title || 'Team Meeting'}
+                                </p>
+                                <p className="text-[11px] text-slate-400 truncate">
+                                  ID: {meeting.id.slice(0, 8)}
+                                </p>
+                              </div>
+                            </div>
+                          </TableCell>
 
-                      {/* Host & Attendees */}
-                      <div className="col-span-2 text-xs text-slate-600 space-y-0.5">
-                        <p className="font-semibold text-slate-800 truncate">Host: {hostName}</p>
-                        <p className="text-[11px] text-slate-400">{attendeesCount} participant{attendeesCount === 1 ? '' : 's'}</p>
-                      </div>
+                          {/* Project */}
+                          <TableCell>
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold truncate max-w-[170px]">
+                              <FolderKanban className="w-3.5 h-3.5 text-[#535C91] shrink-0" />
+                              <span className="truncate">{projectName}</span>
+                            </span>
+                          </TableCell>
 
-                      {/* Date & Time */}
-                      <div className="col-span-2 text-xs text-slate-700">
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                          <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          <span>{formattedDate}</span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 pl-5">
-                          {formattedTime} {countdownText && <span className="text-blue-600 font-bold">({countdownText})</span>}
-                        </p>
-                      </div>
+                          {/* Date & Time */}
+                          <TableCell>
+                            <div className="text-xs text-slate-700">
+                              <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+                                <Clock className="w-3.5 h-3.5 text-[#535C91] shrink-0" />
+                                <span>{formattedDate}</span>
+                              </div>
+                              <p className="text-[11px] text-slate-500 pl-5">
+                                {formattedTime} {countdownText && <span className="text-[#535C91] font-bold">({countdownText})</span>}
+                              </p>
+                            </div>
+                          </TableCell>
 
-                      {/* Status */}
-                      <div className="col-span-1">
-                        {isLive ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                            Live
-                          </span>
-                        ) : isScheduled ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
-                            Scheduled
-                          </span>
-                        ) : isExpired ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
-                            Expired
-                          </span>
-                        ) : isCancelled ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                            Cancelled
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            Ended
-                          </span>
-                        )}
-                      </div>
+                          {/* Status */}
+                          <TableCell>
+                            {isLive ? (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                                Live
+                              </span>
+                            ) : isScheduled ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EEF4FF] text-[#1B1A55] border border-[#DCE7FE]">
+                                Scheduled
+                              </span>
+                            ) : isExpired ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+                                Expired
+                              </span>
+                            ) : isCancelled ? (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
+                                Cancelled
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                Ended
+                              </span>
+                            )}
+                          </TableCell>
 
-                      {/* Actions */}
-                      <div className="col-span-1 flex items-center justify-end gap-1.5 w-full md:w-auto">
-                        {currentRole !== 'CLIENT' && (currentRole === 'OWNER' || meeting.createdById === user?.id) && isScheduled && !(meeting as any).googleEventId && (
-                          <button type="button" title="Sync to Google Calendar" aria-label={`Sync ${meeting.title} to Google Calendar`} disabled={syncingId === meeting.id} className="p-1.5 text-blue-600 rounded-lg hover:bg-blue-50" onClick={async () => {
-                            if (!calendarConnected) { setShowCalendarConnect(true); return; }
-                            setSyncingId(meeting.id);
-                            try { await api.post(`/meetings/${meeting.id}/calendar-sync`); success('Meeting added to Google Calendar.'); await fetchMeetings(); }
-                            catch (err: any) { error(err.message || 'Calendar sync failed.'); if (err.code === 'CALENDAR_REAUTH_REQUIRED' || err.code === 'CALENDAR_NOT_CONNECTED') { setCalendarConnected(false); setShowCalendarConnect(true); } }
-                            finally { setSyncingId(null); }
-                          }}><Calendar className="w-4 h-4" /></button>
-                        )}
-                        {isJoinWindow ? (
-                          <button
-                            type="button"
-                            onClick={() => handleJoinMeeting(meeting.id)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap ml-1"
-                          >
-                            Join
-                          </button>
-                        ) : isFutureLocked ? (
-                          <button
-                            disabled
-                            className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-400 text-[11px] font-medium cursor-not-allowed border border-slate-200 flex items-center gap-1"
-                            title="Unlocks 10 mins before start time"
-                          >
-                            <Lock className="w-3 h-3" />
-                            <span>Locked</span>
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  );
-                })}
+                          {/* Actions */}
+                          <TableCell className="text-right">
+                            <div className="inline-flex items-center justify-end gap-2">
+                              {currentRole !== 'CLIENT' && (currentRole === 'OWNER' || meeting.createdById === user?.id) && isScheduled && !(meeting as any).googleEventId && (
+                                <button type="button" title="Sync to Google Calendar" aria-label={`Sync ${meeting.title} to Google Calendar`} disabled={syncingId === meeting.id} className="p-1.5 text-[#535C91] rounded-lg hover:bg-[#EEF4FF] transition-colors cursor-pointer" onClick={async () => {
+                                  if (!calendarConnected) { setShowCalendarConnect(true); return; }
+                                  setSyncingId(meeting.id);
+                                  try { await api.post(`/meetings/${meeting.id}/calendar-sync`); success('Meeting added to Google Calendar.'); await fetchMeetings(); }
+                                  catch (err: any) { error(err.message || 'Calendar sync failed.'); if (err.code === 'CALENDAR_REAUTH_REQUIRED' || err.code === 'CALENDAR_NOT_CONNECTED') { setCalendarConnected(false); setShowCalendarConnect(true); } }
+                                  finally { setSyncingId(null); }
+                                }}><Calendar className="w-4 h-4" /></button>
+                              )}
+                              {isJoinWindow ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleJoinMeeting(meeting.id)}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold shadow-xs transition cursor-pointer whitespace-nowrap"
+                                >
+                                  Join
+                                </button>
+                              ) : isFutureLocked ? (
+                                <button
+                                  disabled
+                                  aria-label="Locked"
+                                  className="p-2 rounded-lg bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200 inline-flex items-center justify-center"
+                                  title="Unlocks 10 mins before start time"
+                                >
+                                  <Lock className="w-3.5 h-3.5" />
+                                </button>
+                              ) : null}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </table>
               </div>
 
               {filteredMeetings.length > 0 && (

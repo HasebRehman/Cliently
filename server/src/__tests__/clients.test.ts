@@ -1,3 +1,4 @@
+import { PLAN_LIMITS } from '../utils/planLimits.js';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
@@ -114,6 +115,24 @@ describe('Phase 3 - Clients Module & Strict Tenant Isolation', () => {
     (prisma.organization.update as any).mockResolvedValue({ id: orgId });
   });
 
+  describe('Client summary', () => {
+    it('returns workspace-wide counts scoped to the owner organization', async () => {
+      vi.mocked(prisma.client.count).mockResolvedValueOnce(8).mockResolvedValueOnce(6).mockResolvedValueOnce(2).mockResolvedValueOnce(4);
+      const res = await request(app).get('/api/v1/clients/summary').set('Authorization', `Bearer ${ownerToken}`).set('X-Organization-Id', orgId);
+      expect(res.status).toBe(200);
+      expect(res.body.data).toEqual({ total: 8, active: 6, archived: 2, connected: 4 });
+      expect(prisma.client.count).toHaveBeenNthCalledWith(1, { where: { organizationId: orgId } });
+      expect(prisma.client.count).toHaveBeenNthCalledWith(4, { where: { organizationId: orgId, status: 'ACTIVE', userId: { not: null } } });
+    });
+    it('denies client and member roles access to the summary', async () => {
+      for (const token of [memberToken, clientRoleToken]) {
+        const res = await request(app).get('/api/v1/clients/summary').set('Authorization', `Bearer ${token}`).set('X-Organization-Id', orgId);
+        expect(res.status).toBe(403);
+      }
+      expect(prisma.client.count).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Strict Tenant Scoping & Existence Leakage', () => {
     it('returns 404 (not 403) when accessing a client that belongs to another organization', async () => {
       (prisma.client.findFirst as any).mockResolvedValue(null);
@@ -152,10 +171,10 @@ describe('Phase 3 - Clients Module & Strict Tenant Isolation', () => {
   });
 
   describe('Plan Limits Enforcement (FREE vs PRO) & Concurrency', () => {
-    it('2 existing clients + 5 parallel creates => exactly 1 succeeds', async () => {
+    it('one remaining client slot + 5 parallel creates => exactly 1 succeeds', async () => {
       (prisma.client.findFirst as any).mockResolvedValue(null);
 
-      let activeClientsCount = 2;
+      let activeClientsCount = PLAN_LIMITS.FREE.maxClients - 1;
       (prisma.client.count as any).mockImplementation(() => Promise.resolve(activeClientsCount));
 
       (prisma.client.create as any).mockImplementation(({ data }: any) => {
@@ -197,8 +216,8 @@ describe('Phase 3 - Clients Module & Strict Tenant Isolation', () => {
         organizationId: orgId,
       });
 
-      // Active clients already at maximum (3)
-      (prisma.client.count as any).mockResolvedValue(3);
+      // Active clients already at the configured maximum.
+      (prisma.client.count as any).mockResolvedValue(PLAN_LIMITS.FREE.maxClients);
 
       const res = await request(app)
         .patch('/api/v1/clients/client-archived-1')

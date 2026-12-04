@@ -11,7 +11,7 @@ import { Pagination } from '../../components/ui/Pagination.js';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog.js';
 import { ProjectFormModal } from './ProjectFormModal.js';
 import { formatDate, formatMoney, getFriendlyErrorMessage } from '../../lib/utils.js';
-import { FolderKanban, Plus, Search, Eye, Edit2, Trash2, Zap, Milestone } from 'lucide-react';
+import { FolderKanban, Plus, Search, ArrowUpRight, Edit2, Trash2, Zap, Milestone } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const ProjectListPage: React.FC = () => {
@@ -71,30 +71,33 @@ export const ProjectListPage: React.FC = () => {
   const pagination = (data as any)?.pagination || { total: projects.length, totalPages: 1, page: 1 };
   const currency = activeOrg?.currency || 'USD';
   const isOwner = currentRole === 'OWNER';
+  const isMember = currentRole === 'MEMBER';
+  const isClient = currentRole === 'CLIENT';
 
   const statusTabs = ['ALL', 'ACTIVE', 'ON_HOLD', 'COMPLETED', 'CANCELLED'];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-10">
       {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#15183F] to-[#1B1A55] p-6 sm:p-8">
+        <div aria-hidden="true" className="absolute -right-24 -top-40 w-96 h-96 rounded-full border-[48px] border-white/[0.025] pointer-events-none" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
           <div className="space-y-1.5 max-w-xl">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
               Projects
             </h1>
-            <p className="text-xs sm:text-sm text-[#9290C3] font-normal leading-relaxed">
-              Track customer projects, milestones, budgets, and deadlines.
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Keep your projects moving. Follow milestones, track deadlines, and bring every detail together.
             </p>
           </div>
 
           {isOwner && (
             <Button
-              variant="primary"
+              variant="secondary"
               size="md"
               onClick={handleOpenCreate}
               leftIcon={<Plus className="w-4 h-4" />}
-              className="bg-[#535C91] hover:bg-[#434b7a] text-white font-bold shadow-md shadow-[#070F2B]/60 shrink-0 cursor-pointer font-heading border border-[#535C91]/60"
+              className="bg-white hover:bg-indigo-50 text-[#1B1A55] font-bold px-5 py-3 border-white shrink-0 self-start sm:self-auto"
             >
               Create Project
             </Button>
@@ -104,8 +107,8 @@ export const ProjectListPage: React.FC = () => {
 
       {/* 2. Search and Status Tabs Toolbar (OWNER only) */}
       {isOwner && (
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 p-2 bg-slate-50 border border-slate-200/80 rounded-2xl">
-          <div className="relative flex-1 min-w-[240px]">
+        <div className="flex flex-col xl:flex-row items-stretch xl:items-center justify-between gap-4 p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl shadow-sm">
+          <div className="relative w-full xl:max-w-md">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
               type="text"
@@ -115,15 +118,18 @@ export const ProjectListPage: React.FC = () => {
                 setPage(1);
               }}
               placeholder="Search projects by name or client..."
+              aria-label="Search projects"
               className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#535C91]/20 focus:border-[#535C91] transition-all shadow-sm"
             />
           </div>
 
           {/* Status Filter Tabs */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-slate-200/50 rounded-xl">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar p-1 bg-slate-100 border border-slate-200/80 rounded-xl">
             {statusTabs.map((tab) => (
               <button
                 key={tab}
+                type="button"
+                aria-pressed={statusFilter === tab}
                 onClick={() => {
                   setStatusFilter(tab);
                   setPage(1);
@@ -134,7 +140,7 @@ export const ProjectListPage: React.FC = () => {
                     : 'text-slate-600 hover:text-slate-900 hover:bg-white/80'
                 }`}
               >
-                {tab === 'ALL' ? 'All Projects' : tab.replace('_', ' ')}
+                {tab === 'ALL' ? 'All Projects' : tab === 'ON_HOLD' ? 'On hold' : tab.charAt(0) + tab.slice(1).toLowerCase()}
               </button>
             ))}
           </div>
@@ -146,18 +152,18 @@ export const ProjectListPage: React.FC = () => {
         <ErrorState error={fetchError} onRetry={refetch} />
       ) : (
         <div key={statusFilter} className="tab-transition space-y-4">
-          <div className="w-full rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-md shadow-slate-200/80 min-h-[380px]">
+          <div className="w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
             <div className="w-full overflow-x-auto overflow-y-auto no-scrollbar max-h-[500px]">
-              <table className="w-full min-w-[900px] table-fixed text-left border-collapse">
-                <thead className="bg-[#070F2B] border-b border-[#1B1A55] sticky top-0 z-10 shadow-xs">
-                  <tr className="text-[11px] font-bold text-slate-100 uppercase tracking-wider font-heading">
-                    <th className="w-[26%] px-5 py-4">Project Name</th>
-                    <th className="w-[18%] px-4 py-4">Client</th>
-                    <th className="w-[13%] px-4 py-4">Status</th>
-                    <th className="w-[14%] px-4 py-4">Billing Type</th>
-                    <th className="w-[11%] px-4 py-4">Budget</th>
-                    <th className="w-[10%] px-4 py-4">Deadline</th>
-                    <th className="w-[8%] px-5 py-4 text-right">Actions</th>
+              <table className={`w-full ${isMember ? 'min-w-[760px]' : isClient ? 'min-w-[900px]' : 'min-w-[1100px]'} table-fixed text-left border-collapse`}>
+                <thead className="bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
+                  <tr className="text-[10px] font-bold text-[#535C91] uppercase tracking-wider font-heading">
+                    <th className={`${isMember ? 'w-[36%]' : isClient ? 'w-[34%]' : 'w-[24%]'} px-5 py-4`}> Project Name</th>
+                    <th className={`${isMember ? 'w-[20%]' : isClient ? 'w-[18%]' : 'w-[15%]'} px-4 py-4`}> Client</th>
+                    <th className={`${isMember ? 'w-[16%]' : isClient ? 'w-[14%]' : 'w-[12%]'} px-4 py-4`}> Status</th>
+                    {isOwner && <th className="w-[14%] px-4 py-4">Billing Type</th>}
+                    {!isMember && <th className={`${isClient ? 'w-[12%]' : 'w-[10%]'} px-4 py-4`}>Budget</th>}
+                    <th className={`${isMember ? 'w-[16%]' : 'w-[12%]'} px-4 py-4`}> Deadline</th>
+                    <th className={`${isMember ? 'w-[12%]' : isClient ? 'w-[10%]' : 'w-[13%]'} px-5 py-4 text-right`}> Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -176,12 +182,12 @@ export const ProjectListPage: React.FC = () => {
                         <td className="px-4 py-4">
                           <div className="h-5 bg-slate-100 rounded-full w-20" />
                         </td>
-                        <td className="px-4 py-4">
-                          <div className="h-5 bg-slate-100 rounded-md w-24" />
-                        </td>
-                        <td className="px-4 py-4">
-                          <div className="h-3.5 bg-slate-200 rounded w-16" />
-                        </td>
+                        {isOwner && (
+                          <td className="px-4 py-4"><div className="h-5 bg-slate-100 rounded-md w-24" /></td>
+                        )}
+                        {!isMember && (
+                          <td className="px-4 py-4"><div className="h-3.5 bg-slate-200 rounded w-16" /></td>
+                        )}
                         <td className="px-4 py-4">
                           <div className="h-3.5 bg-slate-200 rounded w-20" />
                         </td>
@@ -192,7 +198,7 @@ export const ProjectListPage: React.FC = () => {
                     ))
                   ) : projects.length === 0 ? (
                     <tr>
-                      <td colSpan={7} className="py-16 text-center">
+                      <td colSpan={isMember ? 5 : isClient ? 6 : 7} className="py-16 text-center">
                         <div className="flex flex-col items-center justify-center space-y-3 max-w-sm mx-auto">
                           <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400">
                             <FolderKanban className="w-6 h-6" />
@@ -212,22 +218,23 @@ export const ProjectListPage: React.FC = () => {
                     </tr>
                   ) : (
                     projects.map((proj) => (
-                      <tr key={proj.id} className="hover:bg-slate-50/80 transition-colors group">
+                      <tr key={proj.id} className="hover:bg-indigo-50/30 transition-colors group">
                         {/* Project Name */}
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-blue-50 border border-blue-100 text-blue-600 font-bold flex items-center justify-center shrink-0 shadow-sm">
-                              <FolderKanban className="w-4 h-4 text-blue-600" />
+                            <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 text-[#535C91] font-bold flex items-center justify-center shrink-0 shadow-sm">
+                              <FolderKanban className="w-4 h-4 text-[#535C91]" />
                             </div>
-                            <div className="min-w-0">
+                            <div className="min-w-0 flex-1">
                               <Link
                                 to={`/projects/${proj.id}`}
-                                className="font-bold text-slate-900 hover:text-blue-600 transition-colors block truncate max-w-[210px]"
+                                className="font-semibold text-sm text-slate-800 hover:text-[#535C91] transition-colors block truncate"
+                                title={proj.name}
                               >
                                 {proj.name}
                               </Link>
                               {proj.description && (
-                                <p className="text-[11px] text-slate-400 truncate max-w-[210px]">
+                                <p className="text-[11px] text-slate-400 truncate">
                                   {proj.description}
                                 </p>
                               )}
@@ -260,6 +267,7 @@ export const ProjectListPage: React.FC = () => {
                           <ProjectStatusBadge status={proj.status} />
                         </td>
 
+                        {isOwner && (<>
                         {/* Billing Type */}
                         <td className="px-4 py-4">
                           {proj.billingType === 'MILESTONE_BASED' ? (
@@ -275,10 +283,15 @@ export const ProjectListPage: React.FC = () => {
                           )}
                         </td>
 
+                        </>)}
+
+                        {!isMember && (<>
                         {/* Budget */}
                         <td className="px-4 py-4 font-bold text-slate-800">
-                          {proj.budget ? formatMoney(proj.budget, currency) : '—'}
+                          {proj.budget !== null && proj.budget !== undefined ? formatMoney(proj.budget, currency) : '—'}
                         </td>
+
+                        </>)}
 
                         {/* Deadline */}
                         <td className="px-4 py-4 text-slate-600">
@@ -287,16 +300,8 @@ export const ProjectListPage: React.FC = () => {
 
                         {/* Actions */}
                         <td className="px-5 py-4 text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            <Link to={`/projects/${proj.id}`}>
-                              <button
-                                type="button"
-                                className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                                title="View project details"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                            </Link>
+                          <div className="inline-flex items-center justify-end gap-1 p-1 bg-slate-50 border border-slate-100 rounded-xl">
+                            <Link to={`/projects/${proj.id}`} aria-label={`View ${proj.name}`} title="View project details" className="p-1.5 text-slate-500 hover:text-[#535C91] hover:bg-indigo-50 rounded-lg transition-colors"><ArrowUpRight className="w-4 h-4" /></Link>
 
                             {/* Edit and Delete visible to OWNER only */}
                             {isOwner && (
@@ -330,6 +335,8 @@ export const ProjectListPage: React.FC = () => {
             </div>
           </div>
 
+          {!isLoading && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400 px-1"><span>{projects.length ? `Showing ${(page - 1) * limit + 1}-${Math.min((page - 1) * limit + projects.length, pagination.total)} of ${pagination.total} projects` : 'No projects to display'}</span><span>Newest projects first</span></div>}
+          {pagination.total > limit && (
           <Pagination
             currentPage={page}
             totalPages={pagination.totalPages}
@@ -337,6 +344,7 @@ export const ProjectListPage: React.FC = () => {
             onPageChange={setPage}
             isLoading={isLoading}
           />
+          )}
         </div>
       )}
 

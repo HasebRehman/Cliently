@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useId } from 'react';
 import {
   Calendar as CalendarIcon,
   ChevronLeft,
@@ -6,6 +6,7 @@ import {
   ChevronDown,
   X,
 } from 'lucide-react';
+import { createPortal } from 'react-dom';
 import { cn } from '../../lib/utils.js';
 
 export interface DatePickerProps {
@@ -32,7 +33,8 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   position = 'auto',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-  const [openUpward, setOpenUpward] = useState(false);
+  const calendarId = useId();
+  const [popoverStyle, setPopoverStyle] = useState<React.CSSProperties>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
@@ -57,7 +59,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
   // Click outside to close
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node) && !popoverRef.current?.contains(e.target as Node)) {
         setIsOpen(false);
       }
     };
@@ -69,68 +71,55 @@ export const DatePicker: React.FC<DatePickerProps> = ({
     };
   }, [isOpen]);
 
-  // Smoothly scroll popover into view when opened inside a scroll container
-  useEffect(() => {
-    if (isOpen && popoverRef.current) {
-      const timer = setTimeout(() => {
-        popoverRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      }, 50);
-      return () => clearTimeout(timer);
-    }
-  }, [isOpen]);
+  // Render outside scrollable modal bodies so opening the calendar never moves the form.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const placeCalendar = () => {
+      if (!buttonRef.current || !popoverRef.current) return;
+      const rect = buttonRef.current.getBoundingClientRect();
+      const padding = 12;
+      const gap = 8;
+      const width = Math.min(288, window.innerWidth - padding * 2);
+      const height = popoverRef.current.scrollHeight || 350;
+      const below = Math.max(0, window.innerHeight - rect.bottom - padding - gap);
+      const above = Math.max(0, rect.top - padding - gap);
+      const upward = position === 'top'
+        ? above >= height || above > below
+        : below < height && above > below;
+      const available = upward ? above : below;
+      const maxHeight = Math.max(0, Math.min(height, available));
+      const left = Math.max(padding, Math.min(
+        align === 'right' ? rect.right - width : rect.left,
+        window.innerWidth - width - padding,
+      ));
+      setPopoverStyle({
+        position: 'fixed', width, left,
+        top: upward ? Math.max(padding, rect.top - gap - maxHeight) : rect.bottom + gap,
+        maxHeight, overflowY: 'auto', zIndex: 1000,
+      });
+    };
+    const handleScroll = (event: Event) => {
+      if (!popoverRef.current?.contains(event.target as Node)) placeCalendar();
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setIsOpen(false);
+      buttonRef.current?.focus();
+    };
+    placeCalendar();
+    window.addEventListener('resize', placeCalendar);
+    document.addEventListener('scroll', handleScroll, true);
+    window.addEventListener('keydown', handleEscape, true);
+    return () => {
+      window.removeEventListener('resize', placeCalendar);
+      document.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('keydown', handleEscape, true);
+    };
+  }, [isOpen, currentMonth, currentYear, align, position]);
 
   const handleToggleOpen = () => {
-    if (disabled) return;
-    if (!isOpen) {
-      if (position === 'top') {
-        setOpenUpward(true);
-      } else if (position === 'bottom') {
-        setOpenUpward(false);
-      } else if (buttonRef.current) {
-        const rect = buttonRef.current.getBoundingClientRect();
-
-        // Check if inside a scrollable container (e.g., Modal body)
-        let scrollParent: HTMLElement | null = buttonRef.current.parentElement;
-        while (scrollParent && scrollParent !== document.body) {
-          const style = window.getComputedStyle(scrollParent);
-          if (
-            style.overflowY === 'auto' ||
-            style.overflowY === 'scroll' ||
-            style.overflow === 'auto' ||
-            style.overflow === 'scroll'
-          ) {
-            break;
-          }
-          scrollParent = scrollParent.parentElement;
-        }
-
-        const CALENDAR_HEIGHT = 350;
-
-        if (scrollParent && scrollParent !== document.body) {
-          const parentRect = scrollParent.getBoundingClientRect();
-          const spaceAboveInParent = rect.top - parentRect.top;
-          const spaceBelowInParent = parentRect.bottom - rect.bottom;
-
-          // Inside a scroll container, opening upward when spaceAbove < CALENDAR_HEIGHT
-          // will clip the top (month name, prev/next arrows) behind the top boundary of the container!
-          if (spaceAboveInParent < CALENDAR_HEIGHT) {
-            setOpenUpward(false);
-          } else if (spaceBelowInParent < CALENDAR_HEIGHT && spaceAboveInParent >= CALENDAR_HEIGHT) {
-            setOpenUpward(true);
-          } else {
-            setOpenUpward(false);
-          }
-        } else {
-          const spaceBelow = window.innerHeight - rect.bottom;
-          if (spaceBelow < CALENDAR_HEIGHT && rect.top > CALENDAR_HEIGHT) {
-            setOpenUpward(true);
-          } else {
-            setOpenUpward(false);
-          }
-        }
-      }
-    }
-    setIsOpen(!isOpen);
+    if (!disabled) setIsOpen(open => !open);
   };
 
   const monthNames = [
@@ -211,6 +200,9 @@ export const DatePicker: React.FC<DatePickerProps> = ({
           type="button"
           disabled={disabled}
           onClick={handleToggleOpen}
+          aria-expanded={isOpen}
+          aria-controls={isOpen ? calendarId : undefined}
+          aria-haspopup="dialog"
           className={cn(
             'w-full flex items-center justify-between px-3.5 py-2.5 bg-white border rounded-xl text-sm font-medium transition-all text-left',
             disabled ? 'bg-slate-50 text-slate-400 cursor-not-allowed border-slate-200' : 'cursor-pointer hover:border-slate-400',
@@ -251,13 +243,15 @@ export const DatePicker: React.FC<DatePickerProps> = ({
         </button>
 
         {/* Custom Calendar Popover */}
-        {isOpen && (
+        {isOpen && createPortal(
           <div
             ref={popoverRef}
+            id={calendarId}
+            role="dialog"
+            aria-label="Choose date"
+            style={popoverStyle}
             className={cn(
-              'absolute z-[100] w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 animate-in fade-in duration-150 select-none',
-              align === 'right' ? 'right-0' : 'left-0',
-              openUpward ? 'bottom-full mb-2 slide-in-from-bottom-1' : 'top-full mt-1.5 slide-in-from-top-1'
+              'bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 select-none'
             )}
           >
             {/* Calendar Navigation */}
@@ -372,7 +366,7 @@ export const DatePicker: React.FC<DatePickerProps> = ({
                 </button>
               )}
             </div>
-          </div>
+          </div>, document.body
         )}
       </div>
 

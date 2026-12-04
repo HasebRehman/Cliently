@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { Project, ProjectMeetingItem } from '../../types/project.js';
 import { Video, Calendar, Clock, ExternalLink, User, CheckCircle, CalendarClock } from 'lucide-react';
 import { formatDate, cn } from '../../lib/utils.js';
@@ -9,6 +9,30 @@ export interface ProjectMeetingsSectionProps {
 
 export const ProjectMeetingsSection: React.FC<ProjectMeetingsSectionProps> = ({ project }) => {
   const meetings = project.meetings || [];
+  const meetingListRef = useRef<HTMLDivElement>(null);
+  const [meetingListHeight, setMeetingListHeight] = useState<number>();
+
+  useLayoutEffect(() => {
+    const list = meetingListRef.current;
+    if (!list || meetings.length <= 3) {
+      setMeetingListHeight(undefined);
+      return;
+    }
+    const rows = Array.from(list.children).slice(0, 3) as HTMLElement[];
+    const measure = () => {
+      const gap = parseFloat(getComputedStyle(list).rowGap) || 0;
+      const height = rows.reduce((total, row) => total + row.getBoundingClientRect().height, 0);
+      if (height > 0) setMeetingListHeight(height + gap * (rows.length - 1));
+    };
+    measure();
+    const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    rows.forEach(row => observer?.observe(row));
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [meetings]);
 
   const now = new Date();
   const upcomingMeetings = meetings.filter((m) => new Date(m.startTime) >= now);
@@ -83,21 +107,21 @@ export const ProjectMeetingsSection: React.FC<ProjectMeetingsSectionProps> = ({ 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
       {/* Header */}
-      <div className="px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="px-5 py-5 sm:px-6 bg-white text-slate-900 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1B1A55] border border-[#535C91]/40 flex items-center justify-center text-blue-400 shrink-0 shadow-2xs">
-            <Video className="w-5 h-5 text-[#9290C3]" />
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
+            <Video className="w-5 h-5 text-[#535C91]" />
           </div>
           <div>
-            <div className="flex items-center gap-2.5">
-              <h3 className="text-base font-bold text-white font-heading">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-base font-bold text-slate-900 font-heading">
                 Project Meetings & Syncs
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#1B1A55] text-blue-200 border border-[#535C91]/50">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-[#535C91] border border-indigo-100">
                 {meetings.length} {meetings.length === 1 ? 'Meeting' : 'Meetings'}
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Scheduled discussions, milestone reviews, and client check-in calls.
             </p>
           </div>
@@ -123,7 +147,14 @@ export const ProjectMeetingsSection: React.FC<ProjectMeetingsSectionProps> = ({ 
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div
+          ref={meetingListRef}
+          role="region"
+          aria-label="Project meetings"
+          tabIndex={meetings.length > 3 ? 0 : undefined}
+          style={{ maxHeight: meetingListHeight }}
+          className="flex flex-col gap-3 overflow-y-auto overscroll-contain rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#535C91]/40"
+        >
           {meetings.map((meeting) => {
             const status = getMeetingStatus(meeting);
             const isInactive = status === 'ended' || status === 'expired' || status === 'cancelled';
@@ -131,7 +162,7 @@ export const ProjectMeetingsSection: React.FC<ProjectMeetingsSectionProps> = ({ 
               <div
                 key={meeting.id}
                 className={cn(
-                  'p-4 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 group',
+                  'p-4 rounded-xl border transition-all shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group',
                   isInactive
                     ? 'bg-slate-50/70 border-slate-200 opacity-80'
                     : 'bg-white border-slate-200 hover:border-teal-300 hover:shadow-xs'

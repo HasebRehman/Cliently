@@ -167,14 +167,12 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
     }
   }, [selectedProjectId]);
 
-  // Lock background scroll when open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = 'hidden';
-    }
-    return () => {
-      document.body.style.overflow = 'unset';
-    };
+  // Lock before painting and restore only the scroll state this modal changed.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = previousOverflow; };
   }, [isOpen]);
 
 
@@ -352,19 +350,19 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-950/75 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-900/60 backdrop-blur-sm task-modal-backdrop"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className={cn(
-          'relative w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[88vh] transition-all duration-200 my-auto',
+          'relative w-full bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[min(88dvh,760px)] my-auto task-modal-panel',
           step === 'REVIEW_APPROVAL' ? 'max-w-4xl' : 'max-w-2xl'
         )}
       >
         {/* Modal Header */}
-        <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#070F2B] via-[#1B1A55] to-[#535C91] text-white border-b border-[#1B1A55]">
+        <div className="flex items-center justify-between px-6 py-4 bg-gradient-to-r from-[#070F2B] via-[#1B1A55] to-[#535C91] text-white border-b border-[#1B1A55] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-amber-300 shadow-inner">
               <Sparkles className="w-5 h-5 animate-pulse" />
@@ -391,7 +389,7 @@ export const AiTaskGeneratorModal: React.FC<AiTaskGeneratorModalProps> = ({
 
         {/* Loading Metadata State */}
         {isLoadingMetadata ? (
-          <div className="py-20 flex flex-col items-center justify-center text-slate-400 gap-2">
+          <div className="flex-1 min-h-0 flex flex-col items-center justify-center text-slate-400 gap-2">
             <Loader2 className="w-7 h-7 animate-spin text-[#535C91]" />
             <span className="text-xs font-semibold text-slate-600 font-heading">Loading workspace data...</span>
           </div>

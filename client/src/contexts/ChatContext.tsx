@@ -175,6 +175,10 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
             refreshUnreadCount();
           }
 
+          if (data.type === 'NOTIFICATIONS_CHANGED' && data.organizationId === activeOrgId) {
+            queryClient.invalidateQueries({ queryKey: ['notifications', user?.id, activeOrgId] });
+          }
+
           // Real-time task events automatically invalidate task queries across the app
           if (data.type?.startsWith('TASK_') || data.type === 'TASKS_BULK_CREATED') {
             queryClient.invalidateQueries({ queryKey: ['tasks'] });

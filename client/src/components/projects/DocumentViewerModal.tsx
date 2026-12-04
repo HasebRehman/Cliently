@@ -159,95 +159,63 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={file.fileName}
-      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-6 md:p-8 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-200"
+      className={cn('fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200', isFullscreen ? 'p-0' : 'p-3 sm:p-6 md:p-8')}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
         className={cn(
-          'relative flex flex-col bg-white rounded-2xl shadow-2xl overflow-hidden border border-slate-200 transition-all duration-300 w-full my-auto',
+          'relative flex flex-col bg-white shadow-2xl overflow-hidden border border-slate-200 transition-all duration-300 w-full min-w-0 my-auto',
           isFullscreen
             ? 'h-full max-w-none rounded-none'
-            : 'max-w-5xl h-[88vh] max-h-[900px]'
+            : 'max-w-6xl h-[90dvh] rounded-3xl'
         )}
       >
-        {/* Modal Top Navigation / Header */}
-        <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 bg-slate-900 text-white border-b border-slate-800 shrink-0 select-none">
-          <div className="flex items-center gap-3 min-w-0 pr-4">
-            <div
-              className={cn(
-                'w-9 h-9 rounded-xl flex items-center justify-center font-black text-xs shrink-0 shadow-sm',
-                isPdf
-                  ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
-                  : 'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-              )}
-            >
+        <div className="flex items-center justify-between gap-3 px-4 py-4 sm:px-6 bg-gradient-to-br from-[#070F2B] via-[#121637] to-[#1B1A55] text-white shrink-0">
+          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+            <div className={cn('w-12 h-14 rounded-2xl flex items-center justify-center font-bold text-xs shrink-0 border',
+              isPdf ? 'bg-rose-400/10 text-rose-200 border-rose-300/20' : 'bg-blue-400/10 text-blue-200 border-blue-300/20')}>
               {isPdf ? 'PDF' : 'DOC'}
             </div>
-
             <div className="min-w-0">
-              <h3 className="text-sm font-bold text-white truncate max-w-md sm:max-w-xl" title={file.fileName}>
-                {file.fileName}
-              </h3>
-              <div className="flex items-center gap-2 text-xs text-slate-400">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-indigo-200/80 mb-1">Document preview</p>
+              <h3 className="text-sm sm:text-base font-bold text-white truncate" title={file.fileName}>{file.fileName}</h3>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-300 mt-1">
                 <span>{formatFileSize(file.fileSize)}</span>
-                <span>•</span>
+                <span className="h-1 w-1 rounded-full bg-indigo-300/50" aria-hidden="true" />
                 <span>Uploaded {formatDate(file.createdAt)}</span>
               </div>
             </div>
           </div>
-
-          {/* Action buttons + Prominent Cross Button */}
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={blobUrl || effectiveUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 bg-slate-800 hover:bg-slate-700 hover:text-white rounded-xl border border-slate-700 transition"
-              title="Open in new tab"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Open in Tab</span>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <a href={blobUrl || effectiveUrl} target="_blank" rel="noopener noreferrer" title="Open in new tab"
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-50 rounded-xl border border-slate-200 transition">
+              <ExternalLink className="w-3.5 h-3.5" /><span className="hidden md:inline">Open in tab</span>
             </a>
-
-            <a
-              href={blobUrl || effectiveUrl}
-              download={file.fileName}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 rounded-xl transition shadow-xs"
-              title="Download file"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Download</span>
+            <a href={blobUrl || effectiveUrl} download={file.fileName} title="Download file"
+              className="inline-flex items-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-gradient-to-r from-[#1B1A55] to-[#535C91] hover:opacity-90 rounded-xl transition shadow-sm">
+              <Download className="w-3.5 h-3.5" /><span className="hidden sm:inline">Download</span>
             </a>
-
-            <button
-              type="button"
-              onClick={() => setIsFullscreen(!isFullscreen)}
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-slate-800 rounded-xl transition cursor-pointer"
-              title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-            >
+            <button type="button" onClick={() => setIsFullscreen(!isFullscreen)} aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'} aria-pressed={isFullscreen}
+              className="p-2 text-slate-300 hover:text-white hover:bg-white/15 rounded-xl border border-white/15 transition cursor-pointer"
+              title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}>
               {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
             </button>
 
-            {/* Prominent Cross Button */}
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 text-slate-300 hover:text-white hover:bg-rose-600/80 rounded-xl transition bg-slate-800 border border-slate-700 ml-1 cursor-pointer"
-              title="Close viewer (Esc)"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <button type="button" onClick={onClose} aria-label="Close document preview" title="Close viewer (Esc)"
+            className="p-2 rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:bg-white/15 hover:text-white transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300">
+            <X className="w-5 h-5" />
+          </button>
           </div>
         </div>
 
         {/* Modal Viewer Body */}
-        <div className="relative flex-1 bg-slate-100 overflow-hidden flex flex-col items-center justify-center min-h-0">
+        <div className="relative flex-1 bg-[#f0f3f9] overflow-hidden flex flex-col items-center justify-center min-h-0 p-2 sm:p-4">
           {/* Loading Overlay */}
           {isLoading && (
             <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-50/90 backdrop-blur-xs">
-              <Loader2 className="w-9 h-9 text-blue-600 animate-spin mb-3" />
+              <Loader2 className="w-9 h-9 text-[#535C91] animate-spin mb-3" />
               <p className="text-sm font-semibold text-slate-700">Loading document preview...</p>
               <p className="text-xs text-slate-400 mt-1">{file.fileName}</p>
             </div>
@@ -256,11 +224,11 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
           {/* Error / Fallback State */}
           {errorMsg && (
             <div className="my-auto flex flex-col items-center text-center p-8 bg-white border border-slate-200 rounded-2xl max-w-md shadow-sm m-4">
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 mb-3">
+              <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] mb-3">
                 <FileText className="w-6 h-6" />
               </div>
               <h4 className="text-sm font-bold text-slate-900 mb-1">{file.fileName}</h4>
-              <p className="text-xs text-slate-500 mb-4">{errorMsg}</p>
+              <p role="alert" className="text-xs text-slate-500 mb-4">{errorMsg}</p>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -273,7 +241,7 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
                 <a
                   href={blobUrl || effectiveUrl}
                   download={file.fileName}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#535C91] hover:bg-[#434b7a] rounded-xl transition shadow-xs"
                 >
                   <Download className="w-4 h-4" />
                   Download Document
@@ -285,15 +253,15 @@ export const DocumentViewerModal: React.FC<DocumentViewerModalProps> = ({
           {/* PDF Viewer using Blob URL */}
           {isPdf && !errorMsg && blobUrl && (
             <iframe
-              src={`${blobUrl}#toolbar=1&navpanes=0`}
+              src={`${blobUrl}#toolbar=1&navpanes=0&view=FitH`}
               title={file.fileName}
-              className="w-full h-full border-0 bg-white"
+              className="w-full h-full min-h-0 rounded-xl border border-slate-200 bg-white shadow-sm"
             />
           )}
 
           {/* Word Viewer Container */}
           {isDocx && !errorMsg && (
-            <div className="w-full h-full overflow-y-auto p-4 sm:p-8 flex justify-center">
+            <div className="w-full h-full overflow-auto overscroll-contain p-2 sm:p-4 flex justify-center">
               <div
                 ref={docxContainerRef}
                 className="docx-viewer-container bg-white shadow-md rounded-xl p-6 sm:p-12 max-w-4xl w-full min-h-full"

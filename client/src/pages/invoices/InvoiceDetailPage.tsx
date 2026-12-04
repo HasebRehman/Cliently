@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useLayoutEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient.js';
 import { Invoice } from '../../types/invoice.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useToast } from '../../contexts/ToastContext.js';
+import { InvoiceStatusControl } from '../../components/invoices/InvoiceStatusControl.js';
 import { Button } from '../../components/ui/Button.js';
 import { Input } from '../../components/ui/Input.js';
 import { Modal } from '../../components/ui/Modal.js';
@@ -32,6 +33,9 @@ import {
 
 export const InvoiceDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  }, [id]);
   const navigate = useNavigate();
   const { currentRole, activeOrg } = useAuth();
   const { success, error } = useToast();
@@ -62,6 +66,7 @@ export const InvoiceDetailPage: React.FC = () => {
       success('Invoice sent to client successfully!');
       queryClient.invalidateQueries({ queryKey: ['invoice', id] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => {
       error(getFriendlyErrorMessage(err));
@@ -86,6 +91,7 @@ export const InvoiceDetailPage: React.FC = () => {
       setCancelReason('');
       queryClient.invalidateQueries({ queryKey: ['invoice', id] });
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
     onError: (err) => {
       error(getFriendlyErrorMessage(err));
@@ -97,6 +103,7 @@ export const InvoiceDetailPage: React.FC = () => {
     onSuccess: () => {
       success('Draft invoice deleted');
       queryClient.invalidateQueries({ queryKey: ['invoices'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
       navigate('/invoices');
     },
     onError: (err) => {
@@ -148,18 +155,19 @@ export const InvoiceDetailPage: React.FC = () => {
   const canDelete = isDraft && currentRole === 'OWNER';
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto">
-      {/* Action Toolbar Header */}
-      <div className="flex flex-col gap-4">
+    <div className="space-y-6 pb-8 animate-in fade-in duration-200">
+      {/* Back and Action Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <Link
           to="/invoices"
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 hover:text-slate-900 transition"
+          className="inline-flex w-fit items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-600 shadow-sm hover:border-indigo-200 hover:text-[#535C91] transition"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Invoices
         </Link>
 
-        <div className="flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div className="flex flex-wrap items-center gap-2">
+          {currentRole === 'OWNER' && <InvoiceStatusControl id={invoice.id} status={invoice.status} />}
           <Button
             variant="secondary"
             size="sm"
@@ -233,7 +241,7 @@ export const InvoiceDetailPage: React.FC = () => {
       {/* Invoice Document Canvas */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-8 shadow-sm space-y-6">
         {/* Document Header */}
-        <div className="-mx-5 -mt-5 sm:-mx-8 sm:-mt-8 rounded-t-2xl bg-[#070F2B] text-white p-5 sm:p-8 space-y-6">
+        <div className="-mx-5 -mt-5 sm:-mx-8 sm:-mt-8 rounded-t-2xl bg-gradient-to-br from-[#070F2B] via-[#0c163d] to-[#1B1A55] text-white p-5 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row justify-between gap-5">
             <div className="flex items-start gap-4 min-w-0">
               <div className="p-3 rounded-xl bg-[#1B1A55] border border-[#535C91]/50 shrink-0"><FileText className="w-6 h-6 text-[#9290C3]" /></div>
@@ -245,10 +253,25 @@ export const InvoiceDetailPage: React.FC = () => {
             </div>
             <div className="self-start"><InvoiceStatusBadge status={invoice.status} /></div>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t border-white/10 pt-5">
-            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Issue Date</p><p className="text-sm font-semibold flex items-center gap-2"><Calendar className="w-4 h-4 text-[#9290C3]" />{formatDate(invoice.issueDate)}</p></div>
-            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Payment Due</p><p className="text-sm font-semibold flex items-center gap-2"><Calendar className="w-4 h-4 text-[#9290C3]" />{formatDate(invoice.dueDate)}</p></div>
-            <div><p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-2">Invoice Total</p><p className="text-xl font-black">{formatMoney(invoice.total, currency)}</p></div>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-t border-white/10 pt-5">
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#9290C3] font-bold mb-1.5">Issue Date</p>
+              <p className="text-sm font-semibold flex items-center gap-2 text-white">
+                <Calendar className="w-4 h-4 text-[#9290C3]" />
+                {formatDate(invoice.issueDate)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-[#9290C3] font-bold mb-1.5">Payment Due</p>
+              <p className="text-sm font-semibold flex items-center gap-2 text-white">
+                <Calendar className="w-4 h-4 text-[#9290C3]" />
+                {formatDate(invoice.dueDate)}
+              </p>
+            </div>
+            <div className="sm:text-right">
+              <p className="text-[10px] uppercase tracking-wider text-[#9290C3] font-bold mb-1.5">Invoice Total</p>
+              <p className="text-xl font-black text-white tabular-nums">{formatMoney(invoice.total, currency)}</p>
+            </div>
           </div>
           {invoice.paidAt && <p className="text-xs text-emerald-300 font-semibold">Paid on {formatDate(invoice.paidAt)}</p>}
           {invoice.cancelledAt && <p className="text-xs text-rose-300 font-semibold">Cancelled on {formatDate(invoice.cancelledAt)}</p>}
@@ -287,7 +310,7 @@ export const InvoiceDetailPage: React.FC = () => {
               <p className="text-sm font-bold text-slate-900">{invoice.project.name}</p>
               <Link
                 to={`/projects/${invoice.project.id}`}
-                className="text-blue-600 hover:text-blue-700 underline-offset-2 hover:underline inline-block mt-1 font-semibold"
+                className="text-[#535C91] hover:text-[#070F2B] no-underline hover:no-underline inline-block mt-1 font-semibold transition-colors"
               >
                 View Project Details &rarr;
               </Link>
@@ -299,12 +322,12 @@ export const InvoiceDetailPage: React.FC = () => {
         <div className="space-y-2">
           <h2 className="text-sm font-bold text-slate-900">Invoice Items</h2>
           <Table>
-            <TableHeader>
+            <TableHeader className="bg-[#EEF4FF] text-[#1B1A55] border-b border-[#DCE7FE] shadow-none">
               <TableRow>
-                <TableHead>Description</TableHead>
-                <TableHead className="text-center">Qty</TableHead>
-                <TableHead className="text-right">Rate</TableHead>
-                <TableHead className="text-right">Amount</TableHead>
+                <TableHead className="text-[#1B1A55]">Description</TableHead>
+                <TableHead className="text-center text-[#1B1A55]">Qty</TableHead>
+                <TableHead className="text-right text-[#1B1A55]">Rate</TableHead>
+                <TableHead className="text-right text-[#1B1A55]">Amount</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -370,9 +393,9 @@ export const InvoiceDetailPage: React.FC = () => {
               </div>
             )}
 
-            <div className="pt-3 border-t border-slate-200 flex justify-between items-center text-sm font-bold text-slate-900">
-              <span>Grand Total:</span>
-              <span className="text-xl text-[#1B1A55] font-black">{formatMoney(invoice.total, currency)}</span>
+            <div className="rounded-xl bg-[#070F2B] text-white p-4 flex justify-between items-center shadow-sm mt-2">
+              <span className="text-xs uppercase tracking-wider font-bold text-[#9290C3]">Grand Total</span>
+              <span className="text-xl font-black text-white tabular-nums">{formatMoney(invoice.total, currency)}</span>
             </div>
           </div>
         </div>

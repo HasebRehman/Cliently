@@ -29,6 +29,35 @@ function mapGenericEmailErrorCode(err: unknown): string {
 }
 
 export class InvoiceService {
+  async updateStatus(ctx: TenantContext, id: string, status: InvoiceStatus) {
+    if (ctx.role !== 'OWNER') throw new AppError('Only owners can change invoice status.', 403, 'FORBIDDEN');
+    return prisma.$transaction(async (tx) => {
+      const invoice = await tx.invoice.findFirst({ where: { id, organizationId: ctx.organizationId }, include: { payments: true } });
+      if (!invoice) throw new AppError('Invoice not found.', 404, 'INVOICE_NOT_FOUND');
+      if (invoice.status === InvoiceStatus.PAID) throw new AppError('Paid invoices are locked and cannot be changed.', 400, 'PAID_INVOICE_IMMUTABLE');
+      assertValidTransition(invoice.status, status);
+      if (invoice.status === status) return { id, status };
+      const now = new Date();
+      const updated = await tx.invoice.updateMany({
+        where: { id, organizationId: ctx.organizationId, status: invoice.status },
+        data: { status,
+          ...(status === 'PAID' && { paidAt: now }),
+          ...(status === 'SENT' && { sentAt: now }),
+          ...(status === 'VIEWED' && { viewedAt: now }),
+          ...(status === 'CANCELLED' && { cancelledAt: now, cancellationReason: 'Cancelled by owner' }),
+        },
+      });
+      if (updated.count !== 1) throw new AppError('Invoice changed. Refresh and try again.', 409, 'INVOICE_STATUS_CONFLICT');
+      if (status === 'PAID') {
+        const paid = invoice.payments.reduce((sum, payment) => sum.plus(payment.amount), new Prisma.Decimal(0));
+        const remaining = new Prisma.Decimal(invoice.total).minus(paid);
+        if (remaining.greaterThan(0)) await tx.payment.create({ data: { invoiceId: id, organizationId: ctx.organizationId, amount: remaining, method: 'MANUAL', paidAt: now } });
+      }
+      await tx.activityLog.create({ data: { organizationId: ctx.organizationId, userId: ctx.userId, action: 'INVOICE_STATUS_CHANGED', entity: 'INVOICE', entityId: id, metadata: { from: invoice.status, to: status } } });
+      return { id, status };
+    });
+  }
+
   /**
    * 1. Create Invoice: Scoped to tenant, enforces plan limits, generates sequential number,
    * validates client/project IDOR, snapshots currency/taxRate/client info, and calculates totals.
@@ -432,7 +461,7 @@ export class InvoiceService {
       }
 
       const updated = await tx.invoice.update({
-        where: { id },
+        where: { id, organizationId: ctx.organizationId, status: InvoiceStatus.DRAFT },
         data: {
           ...(input.clientId && { clientId: input.clientId }),
           ...(input.projectId !== undefined && { projectId: input.projectId }),
@@ -493,7 +522,7 @@ export class InvoiceService {
 
     await prisma.$transaction(async (tx) => {
       await tx.invoice.delete({
-        where: { id: invoice.id },
+        where: { id: invoice.id, organizationId: ctx.organizationId, status: InvoiceStatus.DRAFT },
       });
 
       await tx.activityLog.create({

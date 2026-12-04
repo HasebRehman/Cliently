@@ -4,8 +4,9 @@ import jwt from 'jsonwebtoken';
 import { createApp } from '../app.js';
 import { prisma } from '../lib/prisma.js';
 import { env } from '../config/env.js';
+import { PLAN_LIMITS } from '../utils/planLimits.js';
 import * as emailLib from '../lib/email.js';
-import { Role, InvoiceStatus, SubscriptionPlan } from '@prisma/client';
+import { Role, InvoiceStatus, SubscriptionPlan, Prisma } from '@prisma/client';
 
 // Mock Prisma
 vi.mock('../lib/prisma.js', () => {
@@ -38,6 +39,7 @@ vi.mock('../lib/prisma.js', () => {
       updateMany: vi.fn(),
       delete: vi.fn(),
     },
+    payment: { create: vi.fn() },
     invoiceItem: {
       deleteMany: vi.fn(),
       createMany: vi.fn(),
@@ -118,6 +120,42 @@ describe('Phase 4 - Invoicing Engine, Security, and State Machine', () => {
       defaultTaxRate: '10',
       invoicePrefix: 'INV-',
       nextInvoiceNumber: 2,
+    });
+  });
+
+  describe('Owner invoice status controls', () => {
+    const change = (token = ownerToken, status = 'PAID') => request(app).patch('/api/v1/invoices/inv-status/status').set('Authorization', `Bearer ${token}`).set('X-Organization-Id', orgId).send({ status });
+    it('marks a draft paid, records only the remaining balance and logs the change', async () => {
+      vi.mocked(prisma.invoice.findFirst).mockResolvedValueOnce({ id: 'inv-status', status: 'DRAFT', total: new Prisma.Decimal(100), payments: [{ amount: new Prisma.Decimal(25) }] } as any);
+      vi.mocked(prisma.invoice.updateMany).mockResolvedValueOnce({ count: 1 });
+      const response = await change();
+      expect(response.status).toBe(200);
+      expect(response.body.data.status).toBe('PAID');
+      expect(prisma.invoice.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'inv-status', organizationId: orgId, status: 'DRAFT' }, data: expect.objectContaining({ status: 'PAID', paidAt: expect.any(Date) }) }));
+      expect(prisma.payment.create).toHaveBeenCalledWith({ data: expect.objectContaining({ method: 'MANUAL', amount: new Prisma.Decimal(75), invoiceId: 'inv-status', organizationId: orgId }) });
+    });
+    it('rejects every attempt to change an already paid invoice', async () => {
+      for (const status of ['DRAFT', 'SENT', 'CANCELLED', 'PAID']) {
+        vi.mocked(prisma.invoice.findFirst).mockResolvedValueOnce({ status: 'PAID' } as any);
+        const response = await change(ownerToken, status);
+        expect(response.status).toBe(400);
+        expect(response.body.error.code).toBe('PAID_INVOICE_IMMUTABLE');
+      }
+      expect(prisma.invoice.updateMany).not.toHaveBeenCalled();
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+    it('rejects a concurrent status change without recording another payment', async () => {
+      vi.mocked(prisma.invoice.findFirst).mockResolvedValueOnce({ status: 'SENT', total: new Prisma.Decimal(100), payments: [] } as any);
+      vi.mocked(prisma.invoice.updateMany).mockResolvedValueOnce({ count: 0 });
+      expect((await change()).status).toBe(409);
+      expect(prisma.payment.create).not.toHaveBeenCalled();
+    });
+    it('denies clients, members, and invoices from another organization', async () => {
+      expect((await change(clientRoleToken)).status).toBe(403);
+      expect((await change(memberToken)).status).toBe(403);
+      vi.mocked(prisma.invoice.findFirst).mockResolvedValueOnce(null);
+      expect((await change()).status).toBe(404);
+      expect(prisma.invoice.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'inv-status', organizationId: orgId } }));
     });
   });
 
@@ -282,10 +320,10 @@ describe('Phase 4 - Invoicing Engine, Security, and State Machine', () => {
   });
 
   describe('Monthly Plan Limits Enforcement (FREE vs PRO)', () => {
-    it('FREE plan: 3 existing + 5 parallel creates (limit 5/month) => only 2 succeed', async () => {
+    it('FREE plan: only two remaining slots succeed across five parallel creates', async () => {
       (prisma.client.findFirst as any).mockResolvedValue({ id: 'client-1', name: 'Acme' });
 
-      let currentInvoiceCount = 3;
+      let currentInvoiceCount = PLAN_LIMITS.FREE.maxInvoicesPerMonth - 2;
       (prisma.invoice.count as any).mockImplementation(() => Promise.resolve(currentInvoiceCount));
 
       let counter = 4;
@@ -346,8 +384,8 @@ describe('Phase 4 - Invoicing Engine, Security, and State Machine', () => {
         items: [{ description: 'Item', qty: 1, rate: 100, amount: 100 }],
       });
 
-      // Free plan limit reached (5 invoices existing)
-      (prisma.invoice.count as any).mockResolvedValue(5);
+      // Free plan limit reached
+      (prisma.invoice.count as any).mockResolvedValue(PLAN_LIMITS.FREE.maxInvoicesPerMonth);
 
       const res = await request(app)
         .post('/api/v1/invoices/inv-to-dup/duplicate')

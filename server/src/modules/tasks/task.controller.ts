@@ -1,3 +1,4 @@
+import { recordNotificationActivities } from '../notifications/notification.service.js';
 import { Request, Response, NextFunction } from 'express';
 import { taskService } from './task.service.js';
 
@@ -29,6 +30,7 @@ export class TaskController {
   async createTask(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const task = await taskService.createTask(req.ctx!, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'TASK_CREATED', entity: 'TASK', entityId: task.id }]);
       res.status(201).json({
         success: true,
         message: 'Task created successfully',
@@ -42,6 +44,7 @@ export class TaskController {
   async updateTask(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const task = await taskService.updateTask(req.ctx!, req.params.id, req.body);
+      await recordNotificationActivities(req.ctx!, [{ action: 'TASK_UPDATED', entity: 'TASK', entityId: task.id }]);
       res.status(200).json({
         success: true,
         message: 'Task updated successfully',
@@ -55,6 +58,7 @@ export class TaskController {
   async deleteTask(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await taskService.deleteTask(req.ctx!, req.params.id);
+      await recordNotificationActivities(req.ctx!, [{ action: 'TASK_DELETED', entity: 'TASK', entityId: req.params.id }]);
       res.status(200).json(result);
     } catch (error) {
       next(error);
@@ -99,6 +103,7 @@ export class TaskController {
   async approveAiTasks(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await taskService.approveAiTasks(req.ctx!, req.body);
+      await recordNotificationActivities(req.ctx!, result.data.map(task => ({ action: 'TASK_CREATED', entity: 'TASK', entityId: task.id })));
       res.status(201).json(result);
     } catch (error) {
       next(error);

@@ -1,3 +1,5 @@
+import { AuthLayout } from './AuthLayout.js';
+import { PasswordInput } from '../../components/ui/PasswordInput.js';
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -10,7 +12,7 @@ import { useToast } from '../../contexts/ToastContext.js';
 import { Input } from '../../components/ui/Input.js';
 import { Button } from '../../components/ui/Button.js';
 import { getFriendlyErrorMessage } from '../../lib/utils.js';
-import { MailCheck, Lock, User, AlertCircle, Building2, ArrowRight } from 'lucide-react';
+import { Lock, User, AlertCircle, Building2, ArrowRight } from 'lucide-react';
 
 const acceptInviteSchema = z
   .object({
@@ -124,72 +126,27 @@ export const AcceptInvitePage: React.FC = () => {
     }
   };
 
+
   if (!token) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-        <div className="sm:mx-auto sm:w-full sm:max-w-md text-center bg-white border border-slate-200 p-8 rounded-3xl shadow-xl">
-          <AlertCircle className="w-12 h-12 text-rose-500 mx-auto mb-3" />
-          <h2 className="text-xl font-bold text-slate-900 mb-2">Invalid Invite Link</h2>
-          <p className="text-xs text-slate-500 font-medium mb-6">This invitation link is missing a valid token parameter.</p>
-          <Link to="/login">
-            <Button variant="primary" className="w-full">
-              Go to Sign In
-            </Button>
-          </Link>
-        </div>
-      </div>
-    );
+    return <AuthLayout title="Invalid invitation link." description="This link is missing its invitation token.">
+      <div className="rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-700 flex gap-3"><AlertCircle className="w-5 h-5 shrink-0" />Ask the workspace owner for a new invitation.</div>
+      <Link to="/login" className="block mt-6"><Button className="w-full py-3">Go to Sign In</Button></Link>
+    </AuthLayout>;
   }
-
   if (isLoading) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-center items-center py-12 px-4">
-        <div className="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-xs text-slate-500 font-medium">Verifying invitation link...</p>
-      </div>
-    );
+    return <AuthLayout title="Your invitation is on its way." description="Checking your invitation details...">
+      <div role="status" className="flex items-center gap-3 text-sm text-slate-500"><span className="w-5 h-5 border-2 border-[#535C91] border-t-transparent rounded-full animate-spin" />Verifying invitation link...</div>
+    </AuthLayout>;
   }
-
   if (inviteError) {
-    const errorMsg = getFriendlyErrorMessage(inviteError);
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-        <div className="sm:mx-auto sm:w-full sm:max-w-md text-center bg-white border border-slate-200 p-8 rounded-3xl shadow-xl">
-          <div className="w-12 h-12 rounded-full bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto mb-4 text-rose-600">
-            <AlertCircle className="w-6 h-6" />
-          </div>
-          <h2 className="text-xl font-bold text-slate-900 mb-2">Invitation Inactive or Expired</h2>
-          <p className="text-xs text-slate-600 font-medium leading-relaxed mb-6">
-            {errorMsg.includes('inactive') || errorMsg.includes('invalid')
-              ? 'This invite link is no longer active. If multiple invitations were sent, please check your inbox and click the link in the most recent email.'
-              : errorMsg}
-          </p>
-          <div className="space-y-3">
-            <Link to="/login">
-              <Button variant="primary" className="w-full">
-                Sign In to Account
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    const message = getFriendlyErrorMessage(inviteError);
+    return <AuthLayout title="Invitation unavailable." description="This invitation may have expired or already been used.">
+      <div role="alert" className="rounded-xl border border-rose-100 bg-rose-50 p-4 text-xs leading-relaxed text-rose-700">{message.includes('inactive') || message.includes('invalid') ? 'Open the most recent invitation email, or ask the workspace owner for a new link.' : message}</div>
+      <Link to="/login" className="block mt-6"><Button className="w-full py-3">Sign In to Account</Button></Link>
+    </AuthLayout>;
   }
-
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex w-12 h-12 rounded-2xl bg-blue-600 items-center justify-center font-black text-2xl text-white shadow-lg shadow-blue-600/20 mb-4">
-          <MailCheck className="w-6 h-6" />
-        </div>
-        <h2 className="text-2xl font-black tracking-tight text-slate-900">Join {inviteData?.organizationName || 'Organization'}</h2>
-        <p className="mt-1 text-xs text-slate-500 font-medium">
-          Invitation for <span className="text-blue-600 font-bold">{inviteData?.email}</span>
-        </p>
-      </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white border border-slate-200 py-8 px-6 shadow-xl rounded-3xl sm:px-10">
+    <AuthLayout title={`Join ${inviteData?.organizationName || 'your workspace'}.`} description={`You have been invited as ${inviteData?.email || 'a team member'}.`}>
           {formError && (
             <div className="mb-6 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-3 text-rose-700 text-xs font-medium animate-in fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
@@ -197,8 +154,8 @@ export const AcceptInvitePage: React.FC = () => {
             </div>
           )}
 
-          <div className="mb-6 p-4 bg-blue-50/60 border border-blue-100 rounded-2xl flex items-center gap-3">
-            <Building2 className="w-5 h-5 text-blue-600 shrink-0" />
+          <div className="mb-6 p-4 bg-indigo-50/60 border border-indigo-100 rounded-2xl flex items-center gap-3">
+            <Building2 className="w-5 h-5 text-[#535C91] shrink-0" />
             <div className="text-xs text-slate-700">
               <div className="font-bold text-slate-900">{inviteData?.organizationName}</div>
               <div className="text-slate-500 text-[11px] font-medium">Role: {inviteData?.role}</div>
@@ -212,7 +169,7 @@ export const AcceptInvitePage: React.FC = () => {
               </p>
               <Button
                 variant="primary"
-                className="w-full"
+                className="w-full py-3"
                 size="md"
                 onClick={handleSubmit(onAccept)}
                 isLoading={isSubmitting}
@@ -255,20 +212,20 @@ export const AcceptInvitePage: React.FC = () => {
                 />
               </div>
 
-              <Input
-                type="password"
+              <PasswordInput
                 label="Set Password"
-                placeholder="••••••••"
+                autoComplete="new-password"
+                placeholder="Enter your password"
                 leftAddon={<Lock className="w-4 h-4" />}
                 helperText="Min 8 chars, uppercase, lowercase, digit"
                 error={errors.password?.message}
                 {...register('password')}
               />
 
-              <Input
-                type="password"
+              <PasswordInput
                 label="Confirm Password"
-                placeholder="••••••••"
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
                 leftAddon={<Lock className="w-4 h-4" />}
                 error={errors.confirmPassword?.message}
                 {...register('confirmPassword')}
@@ -278,7 +235,7 @@ export const AcceptInvitePage: React.FC = () => {
                 <Button
                   type="submit"
                   variant="primary"
-                  className="w-full"
+                  className="w-full py-3"
                   size="md"
                   isLoading={isSubmitting}
                 >
@@ -290,15 +247,13 @@ export const AcceptInvitePage: React.FC = () => {
                 Already have an account?{' '}
                 <Link
                   to={`/login?redirect=${encodeURIComponent(`/accept-invite?token=${token}`)}`}
-                  className="text-blue-600 hover:text-blue-700 font-bold underline"
+                  className="text-[#535C91] hover:text-[#1B1A55] font-bold underline"
                 >
                   Sign in
                 </Link>
               </div>
             </form>
           )}
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 };

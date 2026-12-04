@@ -218,6 +218,7 @@ model Membership {
   role           Role         @default(MEMBER)
   projectId      String?      // Optional assigned project for MEMBER role
   projectIds     String[]     @default([])
+  notificationsSeenAt DateTime?
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
 
@@ -530,6 +531,7 @@ model ActivityLog {
   user           User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([organizationId])
+  @@index([organizationId, createdAt, id])
   @@index([userId])
   @@index([createdAt])
   @@map("activity_logs")

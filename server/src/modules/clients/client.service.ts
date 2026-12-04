@@ -9,6 +9,17 @@ import { broadcastSessionRevoked } from '../../lib/realtime.js';
 import { CreateClientInput, UpdateClientInput, ClientQueryInput } from './client.schema.js';
 
 export class ClientService {
+  async getSummary(ctx: TenantContext) {
+    const where = { organizationId: ctx.organizationId };
+    const [total, active, archived, connected] = await Promise.all([
+      prisma.client.count({ where }),
+      prisma.client.count({ where: { ...where, status: 'ACTIVE' } }),
+      prisma.client.count({ where: { ...where, status: 'ARCHIVED' } }),
+      prisma.client.count({ where: { ...where, status: 'ACTIVE', userId: { not: null } } }),
+    ]);
+    return { total, active, archived, connected };
+  }
+
   /**
    * 1. Create a new client (Scoped to organizationId with row-lock serialized plan limit enforcement)
    */
@@ -366,6 +377,19 @@ export class ClientService {
         },
       });
 
+      if (input.status === ClientStatus.ACTIVE && existing.userId) {
+        // Restore portal access without reviving previously revoked sessions.
+        await tx.membership.upsert({
+          where: { userId_organizationId: { userId: existing.userId, organizationId: ctx.organizationId } },
+          create: { userId: existing.userId, organizationId: ctx.organizationId, role: Role.CLIENT },
+          update: {}, // Never downgrade an existing owner or member role.
+        });
+      }
+      if (input.status === ClientStatus.ARCHIVED && existing.status !== ClientStatus.ARCHIVED && existing.userId) {
+        await tx.membership.deleteMany({ where: { userId: existing.userId, organizationId: ctx.organizationId, role: Role.CLIENT } });
+        await tx.refreshToken.deleteMany({ where: { userId: existing.userId } });
+      }
+
       // Sanitized activity log: only IDs and changed field names
       await tx.activityLog.create({
         data: {
@@ -384,13 +408,16 @@ export class ClientService {
       return client;
     });
 
+    if (input.status === ClientStatus.ARCHIVED && existing.status !== ClientStatus.ARCHIVED && existing.userId) {
+      broadcastSessionRevoked(existing.userId, ctx.organizationId, 'Your client access has been archived by the organization owner.');
+    }
     return updated;
   }
 
   /**
    * 5. Delete or soft-archive client (OWNER only).
    * Soft archives if invoices exist to preserve financial integrity.
-   * Completely revokes user access, deletes memberships/sessions, and triggers immediate real-time logout.
+   * Completely revokes user access, removes client membership/sessions, preserves login identity, and triggers immediate real-time logout.
    */
   async deleteClient(ctx: TenantContext, id: string) {
     const client = await prisma.client.findFirst({
@@ -433,6 +460,7 @@ export class ClientService {
             where: {
               userId: targetUserId,
               organizationId: ctx.organizationId,
+              role: Role.CLIENT,
             },
           });
         }
@@ -444,18 +472,9 @@ export class ClientService {
           });
         }
 
-        // If user has no other memberships in any organization, delete user record completely
-        if (typeof tx.membership?.count === 'function' && typeof tx.user?.delete === 'function') {
-          const otherMemberships = await tx.membership.count({
-            where: { userId: targetUserId },
-          });
+        // A client record is independent from their login identity. Preserve the
+        // user and password so archiving can be reversed safely.
 
-          if (otherMemberships === 0) {
-            await tx.user.delete({
-              where: { id: targetUserId },
-            }).catch(() => {});
-          }
-        }
       }
 
       // 2. Invalidate pending invites for this email
