@@ -63,3 +63,14 @@ Cliently/
 - [ ] Phase 6: Redis + worker: emails, reminders, overdue, recurring.
 - [ ] Phase 7: Client portal + Stripe payments + webhooks.
 - [ ] Phase 8: Subscription limits, dashboard/reports, prod compose, README, polish.
+
+
+### Workspace notifications
+
+The top-bar bell shows the latest 10 authorized updates. The badge counts unseen updates only and displays `9+` above nine. `/notifications` provides the complete paginated history. Opening the bell or page marks updates seen through the fetched snapshot; later arrivals remain unseen. Seen state persists on the user/workspace membership and is shared across devices.
+
+Events cover projects and milestones, clients, invitations and team changes, invoices, tasks (including approved AI tasks), meetings, and chat messages. Sign-in audit records are excluded. Member feeds exclude finance, clients only receive issued invoice updates for their own client records, project/task visibility follows current assignments, and private chat activity requires conversation membership even for owners. Notification payloads never contain raw audit metadata or message text.
+
+Apply the additive migration with `npm --workspace=server run prisma:migrate:deploy`, then regenerate the Prisma client and restart the API. The existing server start command applies migrations on deployment.
+
+Relevant checks: `npm --workspace=server test -- src/__tests__/notifications.test.ts` and `npm --workspace=client test -- src/test/notifications.test.tsx`. An explicit real-database check is available at `server/src/__tests__/notifications.integration-smoke.ts`; it uses only `cliently_notifications_test` and removes its own fixtures. It initializes that isolated database from the current schema because the repository's older migration history does not initialize a fresh database cleanly.

@@ -1,3 +1,5 @@
+import { getClientDashboard } from './client-dashboard.service.js';
+import { getDashboard } from './dashboard.service.js';
 import { Router } from 'express';
 import { organizationController } from './org.controller.js';
 import { requireAuth } from '../../middlewares/authenticate.js';
@@ -21,6 +23,14 @@ router.get(
   requireRole('OWNER', 'MEMBER'),
   organizationController.getCurrentOrganization
 );
+
+router.get('/client-dashboard', requireOrgContext, requireRole('CLIENT'), async (req, res, next) => {
+  try { res.json({ success: true, data: await getClientDashboard(req.ctx!) }); } catch (error) { next(error); }
+});
+
+router.get('/dashboard', requireOrgContext, requireRole('OWNER', 'MEMBER'), async (req, res, next) => {
+  try { res.json({ success: true, data: await getDashboard(req.ctx!) }); } catch (error) { next(error); }
+});
 
 // Update organization settings (OWNER only)
 router.patch(

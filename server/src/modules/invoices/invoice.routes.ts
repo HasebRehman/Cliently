@@ -6,6 +6,7 @@ import { requireRole } from '../../middlewares/requireRole.js';
 import { validateRequest } from '../../middlewares/validateRequest.js';
 import {
   createInvoiceSchema,
+  invoiceStatusSchema,
   updateInvoiceSchema,
   cancelInvoiceSchema,
   invoiceQuerySchema,
@@ -72,6 +73,8 @@ router.post(
   validateRequest({ params: invoiceParamSchema }),
   invoiceController.duplicateInvoice
 );
+
+router.patch('/:id/status', requireRole('OWNER'), validateRequest({ params: invoiceParamSchema, body: invoiceStatusSchema }), invoiceController.updateStatus);
 
 // 7. Get single invoice details (OWNER, CLIENT)
 router.get(

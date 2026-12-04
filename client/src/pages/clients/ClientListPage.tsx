@@ -14,7 +14,6 @@ import {
   Users,
   Plus,
   Search,
-  Eye,
   Edit2,
   Trash2,
   Mail,
@@ -24,9 +23,10 @@ import {
   UserCheck,
   Clock,
   Loader2,
+  ArrowUpRight,
   X,
 } from 'lucide-react';
-import { Link, Navigate } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 
 export const ClientListPage: React.FC = () => {
   const { currentRole } = useAuth();
@@ -54,10 +54,20 @@ export const ClientListPage: React.FC = () => {
   }, [search]);
 
   // Modal states
+  const [searchParams, setSearchParams] = useSearchParams();
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [clientToEdit, setClientToEdit] = useState<Client | null>(null);
   const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [invitingClientId, setInvitingClientId] = useState<string | null>(null);
+  useEffect(() => {
+    if (searchParams.get('action') !== 'add') return;
+    setClientToEdit(null);
+    setIsFormModalOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete('action');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
 
   const queryParams = new URLSearchParams({
     page: String(page),
@@ -147,41 +157,25 @@ export const ClientListPage: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-10">
-      {/* 1. Header Banner - Brand Theme */}
-      <div className="rounded-2xl bg-[#070F2B] border border-[#1B1A55] p-6 sm:p-7 shadow-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5">
-          <div className="space-y-1.5 max-w-xl">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight font-heading">
-              Clients
-            </h1>
-            <p className="text-xs sm:text-sm text-[#9290C3] leading-relaxed">
-              View, manage, and organize all your clients and their portal accounts in one place.
-            </p>
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#070F2B] via-[#15183F] to-[#1B1A55] p-6 sm:p-8 text-white">
+        <div aria-hidden="true" className="absolute -right-24 -top-40 w-96 h-96 rounded-full border-[48px] border-white/[0.025] pointer-events-none" />
+        <div className="relative flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Clients</h1>
+            <p className="text-sm text-slate-300 mt-2 max-w-xl leading-relaxed">Good relationships start with staying connected. Keep your client details, projects, and portal access together.</p>
           </div>
-
-          {currentRole === 'OWNER' && (
-            <div className="flex items-center gap-3">
-              <Button
-                variant="primary"
-                size="md"
-                onClick={handleOpenCreate}
-                leftIcon={<Plus className="w-4 h-4" />}
-                className="bg-[#535C91] hover:bg-[#434b7a] text-white font-bold shadow-md shadow-[#070F2B]/60 px-5 py-2.5 rounded-xl border border-[#535C91]/60 font-heading cursor-pointer"
-              >
-                Add Client
-              </Button>
-            </div>
-          )}
+          <Button variant="secondary" size="md" onClick={handleOpenCreate} leftIcon={<Plus className="w-4 h-4" />} className="self-start sm:self-auto shrink-0 bg-white text-[#1B1A55] hover:bg-indigo-50 border-white font-bold px-5 py-3">Add Client</Button>
         </div>
-      </div>
-
+      </section>
       {/* 2. Search & Filter Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-4 p-4 bg-white border border-slate-200 rounded-2xl shadow-sm">
-        <div className="relative w-full sm:w-96">
+      <div className="p-4 sm:p-5 bg-white border border-slate-200 rounded-2xl shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="relative w-full sm:w-full sm:max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Search by name, email, company..."
+            placeholder="Search clients..."
+            aria-label="Search clients"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -215,6 +209,8 @@ export const ClientListPage: React.FC = () => {
           ].map((tab) => (
             <button
               key={tab.key}
+              type="button"
+              aria-pressed={statusFilter === tab.key}
               onClick={() => {
                 setStatusFilter(tab.key);
                 setPage(1);
@@ -231,22 +227,23 @@ export const ClientListPage: React.FC = () => {
         </div>
       </div>
 
+      </div>
       {/* 3. Clients Table - Clean White Surface */}
       {isError ? (
         <ErrorState error={fetchError} onRetry={refetch} />
       ) : (
         <div key={statusFilter} className="tab-transition space-y-4">
-          <div className="w-full rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-md shadow-slate-200/80 min-h-[380px]">
-            <div className="w-full overflow-x-auto overflow-y-auto no-scrollbar max-h-[500px]">
-              <table className="w-full min-w-[850px] table-fixed text-left border-collapse">
-                <thead className="bg-[#070F2B] border-b border-[#1B1A55] sticky top-0 z-10 shadow-xs">
-                  <tr className="text-[11px] font-bold text-slate-100 uppercase tracking-wider font-heading">
-                    <th className="w-[28%] px-5 py-4">Client</th>
+          <div className="w-full rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-sm">
+            <div className="w-full overflow-x-auto overflow-y-auto no-scrollbar max-h-[540px]">
+              <table className="w-full min-w-[1000px] table-fixed text-left border-collapse">
+                <thead className="bg-blue-50 border-b border-blue-100 sticky top-0 z-10">
+                  <tr className="text-[10px] font-bold text-[#535C91] uppercase tracking-wider font-heading">
+                    <th className="w-[26%] px-5 py-4">Client</th>
                     <th className="w-[18%] px-4 py-4">Company</th>
-                    <th className="w-[12%] px-4 py-4">Status</th>
+                    <th className="w-[11%] px-4 py-4">Status</th>
                     <th className="w-[14%] px-4 py-4">Portal Access</th>
-                    <th className="w-[13%] px-4 py-4">Projects</th>
-                    <th className="w-[15%] px-5 py-4 text-right">Actions</th>
+                    <th className="w-[12%] px-4 py-4">Projects</th>
+                    <th className="w-[19%] px-5 py-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-xs">
@@ -315,17 +312,7 @@ export const ClientListPage: React.FC = () => {
                             >
                               Clear Search
                             </Button>
-                          ) : statusFilter !== 'ARCHIVED' && currentRole === 'OWNER' && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={handleOpenCreate}
-                              leftIcon={<Plus className="w-4 h-4 text-blue-600" />}
-                              className="mt-2 font-bold cursor-pointer"
-                            >
-                              Add Client
-                            </Button>
-                          )}
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -348,22 +335,22 @@ export const ClientListPage: React.FC = () => {
                     return (
                       <tr
                         key={client.id}
-                        className="hover:bg-slate-50/80 transition-colors group"
+                        className="hover:bg-indigo-50/30 transition-colors group"
                       >
                         {/* Client Name + Avatar */}
                         <td className="px-5 py-4">
                           <div className="flex items-center gap-3">
-                            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white font-extrabold text-xs flex items-center justify-center shrink-0 shadow-sm">
+                            <div className="w-11 h-11 rounded-2xl bg-indigo-50 text-[#535C91] border border-indigo-100 font-extrabold text-sm flex items-center justify-center shrink-0">
                               {initials}
                             </div>
                             <div className="min-w-0">
                               <Link
                                 to={`/clients/${client.id}`}
-                                className="font-bold text-slate-900 hover:text-blue-600 transition-colors block truncate max-w-[200px]"
+                                className="font-bold text-slate-900 hover:text-[#535C91] transition-colors block truncate text-sm"
                               >
                                 {client.name}
                               </Link>
-                              <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                              <div className="text-[11px] text-slate-500 truncate">
                                 {client.email || <span className="text-slate-400 italic">No email</span>}
                               </div>
                             </div>
@@ -386,7 +373,7 @@ export const ClientListPage: React.FC = () => {
                         <td className="px-4 py-4">
                           {client.status === 'ACTIVE' ? (
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
                               ACTIVE
                             </span>
                           ) : (
@@ -427,17 +414,9 @@ export const ClientListPage: React.FC = () => {
 
                         {/* Actions */}
                         <td className="px-5 py-4 text-right">
-                          <div className="flex items-center justify-end gap-1">
+                          <div className="inline-flex items-center justify-end gap-1 p-1 bg-slate-50 border border-slate-100 rounded-xl">
                             {/* View Details */}
-                            <Link to={`/clients/${client.id}`}>
-                              <button
-                                type="button"
-                                className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                                title="View client details"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </button>
-                            </Link>
+                            <Link to={`/clients/${client.id}`} title="View client details" aria-label={`View ${client.name}`} className="p-1.5 text-slate-500 hover:text-[#535C91] hover:bg-indigo-50 rounded-lg transition-colors"><ArrowUpRight className="w-4 h-4" /></Link>
 
                             {currentRole === 'OWNER' && (
                               <>
@@ -537,6 +516,8 @@ export const ClientListPage: React.FC = () => {
               </table>
             </div>
           </div>
+
+          {!isLoading && <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-400"><span>{clients.length ? `Showing ${(page - 1) * limit + 1}-${Math.min((page - 1) * limit + clients.length, pagination.total)} of ${pagination.total} clients` : 'No clients to display'}</span><span>Newest clients first</span></div>}
 
           {/* Pagination Component - Rendered only when clients exceed 5 */}
           {pagination.total > 5 && (

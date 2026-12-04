@@ -78,3 +78,5 @@ export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 export type UpdateInvoiceInput = z.infer<typeof updateInvoiceSchema>;
 export type CancelInvoiceInput = z.infer<typeof cancelInvoiceSchema>;
 export type InvoiceQueryInput = z.infer<typeof invoiceQuerySchema>;
+
+export const invoiceStatusSchema = z.object({ status: z.nativeEnum(InvoiceStatus) }).strict();

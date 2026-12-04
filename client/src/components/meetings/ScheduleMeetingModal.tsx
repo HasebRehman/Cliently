@@ -10,7 +10,6 @@ import {
   Users,
   UserCheck,
   X,
-  Sparkles,
   CheckSquare,
   Square,
   Check,
@@ -18,7 +17,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Search,
 } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
@@ -103,10 +101,18 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
   const [isTimePickerOpen, setIsTimePickerOpen] = useState(false);
   const [isMembersDropdownOpen, setIsMembersDropdownOpen] = useState(false);
   const [isClientsDropdownOpen, setIsClientsDropdownOpen] = useState(false);
+  const [openUpwards, setOpenUpwards] = useState<Record<string, boolean>>({});
 
-  // Dropdown Searches
-  const [memberSearch, setMemberSearch] = useState('');
-  const [clientSearch, setClientSearch] = useState('');
+  const updateOpenDirection = (key: string, ref: React.RefObject<HTMLDivElement | null>, estimatedHeight = 300) => {
+    const rect = ref.current?.getBoundingClientRect();
+    if (!rect) return;
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    setOpenUpwards((prev) => ({
+      ...prev,
+      [key]: spaceBelow < estimatedHeight && spaceAbove > spaceBelow,
+    }));
+  };
 
   // Calendar View Month/Year State
   const [viewYear, setViewYear] = useState(new Date().getFullYear());
@@ -160,8 +166,6 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
     setTitle('');
     setProjectId('');
     setDurationMinutes(60);
-    setMemberSearch('');
-    setClientSearch('');
 
     Promise.all([
       api.get<any>('/projects?status=ACTIVE'),
@@ -213,22 +217,6 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
     setSelectedClientIds((prev) =>
       prev.includes(clientId) ? prev.filter((id) => id !== clientId) : [...prev, clientId]
     );
-  };
-
-  const toggleAllUsers = () => {
-    if (selectedUserIds.length === teamMembers.length) {
-      setSelectedUserIds([]);
-    } else {
-      setSelectedUserIds(teamMembers.map((m) => m.userId));
-    }
-  };
-
-  const toggleAllClients = () => {
-    if (selectedClientIds.length === clients.length) {
-      setSelectedClientIds([]);
-    } else {
-      setSelectedClientIds(clients.map((c) => c.id));
-    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -341,31 +329,19 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
   const todayStr = new Date().toISOString().split('T')[0];
 
-  // Filtered dropdown lists
-  const filteredTeamMembers = teamMembers.filter((m) =>
-    m.name.toLowerCase().includes(memberSearch.toLowerCase()) ||
-    m.email.toLowerCase().includes(memberSearch.toLowerCase())
-  );
-
-  const filteredClients = clients.filter((c) =>
-    c.name.toLowerCase().includes(clientSearch.toLowerCase()) ||
-    c.email.toLowerCase().includes(clientSearch.toLowerCase()) ||
-    (c.company && c.company.toLowerCase().includes(clientSearch.toLowerCase()))
-  );
-
   return createPortal(
     <>
       <div
         role="dialog"
         aria-modal="true"
-        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-200"
+        className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto animate-in fade-in duration-200"
         onClick={(e) => {
           if (e.target === e.currentTarget) onClose();
         }}
       >
-        <div className="w-full max-w-2xl bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-3rem)] text-slate-800 animate-in zoom-in-95 duration-200">
+        <div className="w-full max-w-2xl my-auto bg-white border border-slate-200 rounded-2xl shadow-2xl flex flex-col text-slate-800 animate-in zoom-in-95 duration-200">
           {/* Top Header */}
-          <div className="p-5 border-b border-slate-800 bg-slate-900 text-white flex items-center justify-between shrink-0">
+          <div className="p-5 border-b border-slate-800 bg-slate-900 text-white rounded-t-2xl flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-xl bg-slate-800 text-blue-400 border border-slate-700 flex items-center justify-center shadow-inner">
                 <CalendarIcon className="w-5 h-5" />
@@ -375,7 +351,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                   Schedule Future Meeting
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Schedule a Jitsi room with email invitations and reminders
+                  Schedule a Google Meet room with calendar invites and reminders
                 </p>
               </div>
             </div>
@@ -390,8 +366,8 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
           </div>
 
           {/* Form Body */}
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="p-6 space-y-4 overflow-y-auto min-h-0 flex-1">
+          <form onSubmit={handleSubmit} className="flex flex-col">
+          <div className="p-6 space-y-4">
             {/* Title */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
@@ -535,6 +511,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    updateOpenDirection('date', datePickerRef, 320);
                     setIsDatePickerOpen((prev) => !prev);
                     setIsTimePickerOpen(false);
                     setIsProjectOpen(false);
@@ -553,7 +530,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
                 {/* Calendar Widget Popup */}
                 {isDatePickerOpen && (
-                  <div className="absolute left-0 sm:left-auto sm:right-0 w-72 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className={cn('absolute left-0 sm:left-auto sm:right-0 w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150', openUpwards.date ? 'bottom-full mb-1.5' : 'top-full mt-1')}>
                     {/* Month Nav */}
                     <div className="flex items-center justify-between mb-3">
                       <h4 className="text-xs font-bold text-slate-900">
@@ -674,6 +651,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    updateOpenDirection('time', timePickerRef, 300);
                     setIsTimePickerOpen((prev) => !prev);
                     setIsDatePickerOpen(false);
                     setIsProjectOpen(false);
@@ -692,7 +670,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
                 {/* Time Slots Grid Dropdown */}
                 {isTimePickerOpen && (
-                  <div className="absolute right-0 w-72 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150">
+                  <div className={cn('absolute right-0 w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-50 animate-in fade-in zoom-in-95 duration-150', openUpwards.time ? 'bottom-full mb-1.5' : 'top-full mt-1')}>
                     <div className="px-2 py-1 mb-2 border-b border-slate-100 flex items-center justify-between">
                       <span className="text-xs font-bold text-slate-900 uppercase tracking-wider">Select Time Slot</span>
                       <span className="text-[11px] text-slate-400">30m steps</span>
@@ -743,6 +721,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    updateOpenDirection('members', membersRef, 300);
                     setIsMembersDropdownOpen((prev) => !prev);
                     setIsClientsDropdownOpen(false);
                     setIsProjectOpen(false);
@@ -767,39 +746,13 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
                 {/* Team Members Popup Dropdown */}
                 {isMembersDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-40 animate-in fade-in zoom-in-95 duration-150">
-                    {/* Search & Actions Header */}
-                    <div className="space-y-2 mb-2 pb-2 border-b border-slate-100">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          placeholder="Search members..."
-                          value={memberSearch}
-                          onChange={(e) => setMemberSearch(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-600"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          {selectedUserIds.length} of {teamMembers.length} selected
-                        </span>
-                        <button
-                          type="button"
-                          onClick={toggleAllUsers}
-                          className="text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
-                        >
-                          {selectedUserIds.length === teamMembers.length ? 'Deselect All' : 'Select All'}
-                        </button>
-                      </div>
-                    </div>
-
+                  <div className={cn('absolute left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-2xl p-2 z-40 animate-in fade-in zoom-in-95 duration-150', openUpwards.members ? 'bottom-full mb-1.5' : 'top-full mt-1')}>
                     {/* Members List */}
                     <div className="max-h-48 overflow-y-auto no-scrollbar space-y-1">
-                      {filteredTeamMembers.length === 0 ? (
-                        <p className="text-xs text-slate-400 text-center py-4">No matching members found</p>
+                      {teamMembers.length === 0 ? (
+                        <p className="text-xs text-slate-400 text-center py-4">No team members found</p>
                       ) : (
-                        filteredTeamMembers.map((m) => {
+                        teamMembers.map((m) => {
                           const isSelected = selectedUserIds.includes(m.userId);
                           return (
                             <div
@@ -853,6 +806,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    updateOpenDirection('clients', clientsRef, 300);
                     setIsClientsDropdownOpen((prev) => !prev);
                     setIsMembersDropdownOpen(false);
                     setIsProjectOpen(false);
@@ -877,41 +831,13 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
 
                 {/* Clients Popup Dropdown */}
                 {isClientsDropdownOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-2xl shadow-2xl p-3 z-40 animate-in fade-in zoom-in-95 duration-150">
-                    {/* Search & Actions Header */}
-                    <div className="space-y-2 mb-2 pb-2 border-b border-slate-100">
-                      <div className="relative">
-                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="text"
-                          placeholder="Search clients..."
-                          value={clientSearch}
-                          onChange={(e) => setClientSearch(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-200 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-emerald-600"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          {selectedClientIds.length} of {clients.length} selected
-                        </span>
-                        <button
-                          type="button"
-                          onClick={toggleAllClients}
-                          className="text-[11px] font-bold text-emerald-600 hover:text-emerald-700 cursor-pointer"
-                        >
-                          {selectedClientIds.length === clients.length ? 'Deselect All' : 'Select All'}
-                        </button>
-                      </div>
-                    </div>
-
+                  <div className={cn('absolute left-0 right-0 bg-white border border-slate-200 rounded-2xl shadow-2xl p-2 z-40 animate-in fade-in zoom-in-95 duration-150', openUpwards.clients ? 'bottom-full mb-1.5' : 'top-full mt-1')}>
                     {/* Clients List */}
                     <div className="max-h-48 overflow-y-auto no-scrollbar space-y-1">
                       {clients.length === 0 ? (
                         <p className="text-xs text-slate-400 text-center py-4">No active clients registered yet</p>
-                      ) : filteredClients.length === 0 ? (
-                        <p className="text-xs text-slate-400 text-center py-4">No matching clients found</p>
                       ) : (
-                        filteredClients.map((c) => {
+                        clients.map((c) => {
                           const isSelected = selectedClientIds.includes(c.id);
                           return (
                             <div
@@ -952,23 +878,10 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                 )}
               </div>
             </div>
-
-            {/* Automated Benefits Banner */}
-            <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl space-y-1.5">
-              <div className="flex items-center gap-2 text-blue-700 text-xs font-bold">
-                <Sparkles className="w-4 h-4 shrink-0 text-orange-500" />
-                <span>Automatic Calendar & Reminder Sync</span>
-              </div>
-              <ul className="text-[11px] text-slate-600 space-y-1 list-disc list-inside">
-                <li>Creates a Jitsi meeting and emails calendar invitations to attendees.</li>
-                <li>Automatically triggers a 1-hour advance reminder email to all attendees.</li>
-                <li>The "Join Meeting" button unlocks automatically at start time.</li>
-              </ul>
-            </div>
           </div>
 
           {/* Footer Actions */}
-          <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 flex items-center justify-end gap-3 shrink-0">
+          <div className="p-4 sm:p-5 border-t border-slate-100 bg-slate-50/50 rounded-b-2xl flex items-center justify-end gap-3 shrink-0">
             <button
               type="button"
               onClick={onClose}

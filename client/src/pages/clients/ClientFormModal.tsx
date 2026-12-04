@@ -10,7 +10,7 @@ import { Client, ClientInput } from '../../types/client.js';
 import { api } from '../../lib/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.js';
 import { getFriendlyErrorMessage, cn } from '../../lib/utils.js';
-import { Sparkles, ChevronDown, Check, ShieldCheck, Archive } from 'lucide-react';
+import { ChevronDown, Check, ShieldCheck, Archive } from 'lucide-react';
 
 const clientFormSchema = z.object({
   name: z.string().min(1, 'Client name is required').max(150, 'Name too long').trim(),
@@ -152,16 +152,6 @@ export const ClientFormModal: React.FC<ClientFormModalProps> = ({
       size="lg"
     >
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        {/* Info Tip Banner */}
-        <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-orange-50/80 border border-orange-200 text-xs text-orange-900 shadow-sm">
-          <Sparkles className="w-4 h-4 text-orange-600 shrink-0" />
-          <span className="font-medium leading-relaxed">
-            {isEditing
-              ? 'To protect financial invoices, name & email are immutable.'
-              : 'Clients can be assigned to projects and invited to view real-time project progress.'}
-          </span>
-        </div>
-
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Input
             label="Client / Contact Name"

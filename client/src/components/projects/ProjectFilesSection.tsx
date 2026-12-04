@@ -161,26 +161,26 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({ projec
       />
 
       {/* Header */}
-      <div className="px-6 py-4 bg-[#070F2B] text-white border-b border-[#1B1A55] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="px-5 py-5 sm:px-6 bg-white text-slate-900 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#1B1A55] border border-[#535C91]/40 flex items-center justify-center text-blue-400 shrink-0 shadow-2xs">
-            <FileText className="w-5 h-5 text-[#9290C3]" />
+          <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
+            <FileText className="w-5 h-5 text-[#535C91]" />
           </div>
           <div>
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-base font-bold text-white font-heading">Project Documents & Files</h2>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-base font-bold text-slate-900 font-heading">Project Documents & Files</h2>
               <span
                 className={cn(
                   'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
                   files.length >= maxFiles
-                    ? 'bg-amber-950/50 text-amber-300 border-amber-500/30'
-                    : 'bg-[#1B1A55] text-blue-200 border-[#535C91]/50'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                    : 'bg-indigo-50 text-[#535C91] border-indigo-100'
                 )}
               >
                 {files.length} / {maxFiles} Files
               </span>
             </div>
-            <p className="text-xs text-slate-300 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5">
               Attach specifications, contracts, brand briefs, or deliverables in PDF or Word format (Max 5 files).
             </p>
           </div>
@@ -189,19 +189,19 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({ projec
         {canManageFiles && (
           <div>
             <Button
-              variant="primary"
+              variant="secondary"
               size="sm"
               leftIcon={
                 isUploading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
-                  <Plus className="w-4 h-4" />
+                  <Plus className="w-4 h-4 text-[#535C91]" />
                 )
               }
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading || remainingSlots === 0}
               title={remainingSlots === 0 ? 'Maximum 5 files reached' : 'Upload PDF or Word documents'}
-              className="bg-[#535C91] hover:bg-[#434b7a] text-white font-bold shadow-md shadow-[#535C91]/25 cursor-pointer shrink-0"
+              className="font-bold shadow-sm cursor-pointer shrink-0"
             >
               {isUploading ? 'Uploading...' : remainingSlots === 0 ? 'Max Limit Reached' : 'Upload Document'}
             </Button>

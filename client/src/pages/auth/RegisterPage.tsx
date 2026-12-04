@@ -1,3 +1,5 @@
+import { AuthLayout } from './AuthLayout.js';
+import { PasswordInput } from '../../components/ui/PasswordInput.js';
 import React, { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -64,45 +66,17 @@ export const RegisterPage: React.FC = () => {
   };
 
   if (isSuccess) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-        <div className="sm:mx-auto sm:w-full sm:max-w-md text-center bg-white border border-slate-200 p-8 sm:p-10 rounded-3xl shadow-xl">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-4">
-            <CheckCircle className="w-7 h-7" />
-          </div>
-          <h2 className="text-2xl font-black tracking-tight text-slate-900">Account Created!</h2>
-          <p className="mt-2 text-xs text-slate-600 font-medium leading-relaxed">
-            Your account is ready. Sign in to get started.
-          </p>
-          <div className="mt-6">
-            <Link to="/login">
-              <Button variant="primary" className="w-full">
-                Return to Sign In
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
+    return <AuthLayout title="You are all set." description="Your account and workspace are ready.">
+      <div className="rounded-2xl border border-emerald-100 bg-emerald-50 p-5 flex gap-3 items-start"><CheckCircle className="w-6 h-6 text-emerald-600 shrink-0" /><div><h2 className="text-sm font-bold text-slate-800">Account created successfully</h2><p className="text-xs text-slate-600 mt-1 leading-relaxed">Sign in to welcome your team and start your first project.</p></div></div>
+      <Link to="/login" className="mt-6 block"><Button variant="primary" className="w-full py-3">Continue to Sign In</Button></Link>
+    </AuthLayout>;
   }
-
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 px-4">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="inline-flex w-12 h-12 rounded-2xl bg-blue-600 items-center justify-center font-black text-2xl text-white shadow-lg shadow-blue-600/20 mb-4">
-          C
-        </div>
-        <h2 className="text-2xl font-black tracking-tight text-slate-900">Create your Cliently Account</h2>
-        <p className="mt-1 text-xs text-slate-500 font-medium">
-          Already have an account?{' '}
-          <Link to="/login" className="font-bold text-blue-600 hover:text-blue-700 transition">
-            Sign in
-          </Link>
-        </p>
-      </div>
-
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white border border-slate-200 py-8 px-6 shadow-xl rounded-3xl sm:px-10">
+    <AuthLayout
+      title="Create your workspace."
+      description="A fresh start for better projects and happier clients."
+      footer={<>Already have an account? <Link to="/login" className="font-bold text-[#535C91] hover:text-[#1B1A55]">Sign in</Link></>}
+    >
           {formError && (
             <div className="mb-6 p-3.5 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-3 text-rose-700 text-xs font-medium animate-in fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
@@ -152,24 +126,22 @@ export const RegisterPage: React.FC = () => {
               {...register('orgName')}
             />
 
-            <Input
-              type="password"
+            <PasswordInput
               label="Password"
               required
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Enter your password"
               leftAddon={<Lock className="w-4 h-4" />}
-              helperText="Min 8 characters with upper, lower, & digit"
+              helperText="At least 8 characters, with an uppercase letter, lowercase letter, and number."
               error={errors.password?.message}
               {...register('password')}
             />
 
-            <Input
-              type="password"
+            <PasswordInput
               label="Confirm Password"
               required
               autoComplete="new-password"
-              placeholder="••••••••"
+              placeholder="Re-enter your password"
               leftAddon={<Lock className="w-4 h-4" />}
               error={errors.confirmPassword?.message}
               {...register('confirmPassword')}
@@ -179,16 +151,14 @@ export const RegisterPage: React.FC = () => {
               <Button
                 type="submit"
                 variant="primary"
-                className="w-full"
+                className="w-full py-3"
                 size="md"
                 isLoading={isSubmitting}
               >
-                Create Account & Organization
+                Create Account
               </Button>
             </div>
           </form>
-        </div>
-      </div>
-    </div>
+    </AuthLayout>
   );
 };

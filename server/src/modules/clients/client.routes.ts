@@ -32,6 +32,8 @@ router.post(
   clientController.createClient
 );
 
+router.get('/summary', requireRole('OWNER'), clientController.getSummary);
+
 // 3. Get single client details (OWNER, MEMBER)
 router.get(
   '/:id',

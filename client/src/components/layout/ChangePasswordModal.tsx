@@ -3,7 +3,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Modal } from '../ui/Modal.js';
-import { Input } from '../ui/Input.js';
+import { PasswordInput } from '../ui/PasswordInput.js';
 import { Button } from '../ui/Button.js';
 import { api } from '../../lib/apiClient.js';
 import { useToast } from '../../contexts/ToastContext.js';
@@ -70,8 +70,7 @@ export const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => voi
   return (
     <Modal isOpen={isOpen} onClose={handleClose} title="Change Password" size="sm">
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-        <Input
-          type="password"
+        <PasswordInput
           label="Current Password"
           required
           autoComplete="current-password"
@@ -79,8 +78,7 @@ export const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => voi
           {...register('currentPassword')}
         />
 
-        <Input
-          type="password"
+        <PasswordInput
           label="New Password"
           required
           autoComplete="new-password"
@@ -89,8 +87,7 @@ export const ChangePasswordModal: React.FC<{ isOpen: boolean; onClose: () => voi
           {...register('newPassword')}
         />
 
-        <Input
-          type="password"
+        <PasswordInput
           label="Confirm New Password"
           required
           autoComplete="new-password"

@@ -172,6 +172,15 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               )}
             </div>
 
+            {(isUploadingPhoto || isRemovingPhoto) && (
+              <div
+                role="status"
+                aria-label={isRemovingPhoto ? 'Removing profile photo' : 'Uploading profile photo'}
+                className="absolute inset-0 z-10 flex items-center justify-center rounded-2xl bg-[#070F2B]/45 backdrop-blur-[1px]"
+              >
+                <Loader2 aria-hidden="true" className="w-6 h-6 animate-spin text-white" />
+              </div>
+            )}
             <input
               ref={fileInputRef}
               type="file"
@@ -188,13 +197,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               size="sm"
               disabled={isUploadingPhoto || isRemovingPhoto}
               onClick={() => fileInputRef.current?.click()}
-              leftIcon={
-                isUploadingPhoto ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Camera className="w-3.5 h-3.5 text-blue-600" />
-                )
-              }
+              leftIcon={<Camera className="w-3.5 h-3.5 text-blue-600" />}
               className="font-bold cursor-pointer"
             >
               {user?.avatarUrl ? 'Change Photo' : 'Upload Photo'}
@@ -207,13 +210,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
                 size="sm"
                 disabled={isUploadingPhoto || isRemovingPhoto}
                 onClick={handleRemovePhoto}
-                leftIcon={
-                  isRemovingPhoto ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-600" />
-                  ) : (
-                    <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                  )
-                }
+                leftIcon={<Trash2 className="w-3.5 h-3.5 text-rose-600" />}
                 className="text-rose-600 hover:text-rose-700 hover:bg-rose-50 border-rose-200 font-bold cursor-pointer"
                 title="Remove profile picture"
               >
