@@ -7,7 +7,7 @@ import { api } from '../../lib/apiClient.js';
 import { Button } from '../ui/Button.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { DocumentViewerModal } from './DocumentViewerModal.js';
-import { formatDate, getFriendlyErrorMessage, cn, resolveDocumentUrl } from '../../lib/utils.js';
+import { formatDate, getFriendlyErrorMessage, cn, downloadDocument } from '../../lib/utils.js';
 import {
   FileText,
   UploadCloud,
@@ -31,6 +31,18 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({ projec
   const [isUploading, setIsUploading] = useState(false);
   const [fileToDelete, setFileToDelete] = useState<ProjectFile | null>(null);
   const [viewingFile, setViewingFile] = useState<ProjectFile | null>(null);
+  const [downloadingIds, setDownloadingIds] = useState<string[]>([]);
+
+  const handleDownload = async (file: ProjectFile) => {
+    setDownloadingIds(ids => [...ids, file.id]);
+    try {
+      await downloadDocument(file.fileUrl, file.fileName);
+    } catch (err) {
+      error(getFriendlyErrorMessage(err));
+    } finally {
+      setDownloadingIds(ids => ids.filter(id => id !== file.id));
+    }
+  };
 
   const files = project.files || [];
   const maxFiles = 5;
@@ -292,15 +304,16 @@ export const ProjectFilesSection: React.FC<ProjectFilesSectionProps> = ({ projec
                       <Eye className="w-3.5 h-3.5" />
                       <span>View</span>
                     </button>
-                    <a
-                      href={resolveDocumentUrl(file.fileUrl)}
-                      download={file.fileName}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition"
+                    <button
+                      type="button"
+                      onClick={() => void handleDownload(file)}
+                      disabled={downloadingIds.includes(file.id)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition disabled:opacity-50 disabled:cursor-wait"
                       title="Download file"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download</span>
-                    </a>
+                      {downloadingIds.includes(file.id) ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                      <span>{downloadingIds.includes(file.id) ? 'Downloading...' : 'Download'}</span>
+                    </button>
                   </div>
 
                   {canManageFiles && (

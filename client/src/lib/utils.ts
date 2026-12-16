@@ -153,10 +153,29 @@ export function getFriendlyErrorMessage(err: unknown): string {
   return 'An unexpected error occurred while processing your request. Please try again.';
 }
 
-/**
- * Resolves a document URL to the appropriate host/environment.
- * Fixes localhost vs live Render host differences and mixed content issues.
- */
+/** Saves cross-origin documents using a local blob URL. */
+export async function downloadDocument(rawUrl: string, fileName: string): Promise<void> {
+  const response = await fetch(resolveDocumentUrl(rawUrl));
+  if (!response.ok) throw new Error(`Failed to download document (HTTP ${response.status})`);
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json') || contentType.includes('text/html')) {
+    throw new Error('The server returned an error page instead of the document.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  try {
+    anchor.click();
+  } finally {
+    anchor.remove();
+    // Allow the browser to start saving before releasing the file data.
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+
+/** Resolves document uploads to the appropriate host/environment. */
 export function resolveDocumentUrl(rawUrl: string | undefined | null): string {
   if (!rawUrl) return '';
   const uploadIndex = rawUrl.indexOf('/uploads/');
