@@ -192,7 +192,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
         // Pre-select all team members by default
         setSelectedUserIds(mappedMembers.map((m: any) => m.userId));
 
-        const mappedClients = cList.map((c: any) => ({
+        const mappedClients = cList.filter((c: any) => typeof c.email === 'string' && c.email.trim().length > 0).map((c: any) => ({
           id: c.id,
           name: c.name,
           email: c.email,
@@ -792,7 +792,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
               </div>
 
               {/* Clients Multi-Select Dropdown */}
-              <div className="relative" ref={clientsRef}>
+              {clients.length > 0 && <div className="relative" ref={clientsRef}>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-emerald-600" />
@@ -876,7 +876,7 @@ export const ScheduleMeetingModal: React.FC<ScheduleMeetingModalProps> = ({
                     </div>
                   </div>
                 )}
-              </div>
+              </div>}
             </div>
           </div>
 
