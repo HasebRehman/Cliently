@@ -354,7 +354,7 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
         .fontSize(10)
         .font('Helvetica-Bold')
         .fillColor(BRAND_LIGHT_INDIGO)
-        .text(data.status === 'PAID' ? 'TOTAL PAID' : 'TOTAL DUE', labelX, totalBarY + 12);
+        .text(data.status === 'PAID' ? 'TOTAL PAID' : data.status === 'CANCELLED' ? 'TOTAL CANCELLED' : 'TOTAL DUE', labelX, totalBarY + 12);
 
       doc
         .fontSize(12)
@@ -408,12 +408,13 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
         }
       }
 
-      // Reserve space for the paid seal; never cover line items or payment terms.
-      if (data.status === 'PAID') {
+      // Reserve space for the status seal; never cover line items or payment terms.
+      if (data.status === 'PAID' || data.status === 'CANCELLED') {
+        const cancelled = data.status === 'CANCELLED';
         if (notesY > 610) doc.addPage();
         const cx = contentLeft + contentWidth - 72;
         const cy = 686;
-        const red = '#F50532';
+        const stampColor = cancelled ? '#6B7280' : '#F50532';
         doc.save();
         doc.rotate(-12, { origin: [cx, cy] });
         // Rounded serrations form a traditional rubber-stamp edge.
@@ -425,14 +426,14 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
           const y = cy + Math.sin(angle) * radius;
           if (i === 0) doc.moveTo(x, y); else doc.lineTo(x, y);
         }
-        doc.closePath().fill(red);
+        doc.closePath().fill(stampColor);
         doc.circle(cx, cy, 63).fill('#FFFFFF');
-        doc.circle(cx, cy, 60).lineWidth(2.5).stroke(red);
-        doc.circle(cx, cy, 44).lineWidth(1.5).stroke(red);
+        doc.circle(cx, cy, 60).lineWidth(2.5).stroke(stampColor);
+        doc.circle(cx, cy, 44).lineWidth(1.5).stroke(stampColor);
         // White center band keeps the lettering crisp over the inner ring.
         doc.rect(cx - 57, cy - 23, 114, 46).fill('#FFFFFF');
-        doc.font('Helvetica-Bold').fontSize(38).fillColor(red)
-          .text('PAID', cx - 60, cy - 20, { width: 120, align: 'center', lineBreak: false });
+        doc.font('Helvetica-Bold').fontSize(cancelled ? 18 : 38).fillColor(stampColor)
+          .text(cancelled ? 'CANCELLED' : 'PAID', cx - 60, cy - (cancelled ? 8 : 20), { width: 120, align: 'center', lineBreak: false });
         const arcText = (text: string, bottom: boolean) => {
           doc.font('Helvetica-Bold').fontSize(9);
           const radius = 51;
@@ -444,16 +445,16 @@ export async function generateInvoicePdf(data: InvoicePdfData): Promise<Buffer> 
             const angle = (bottom ? Math.PI / 2 : -Math.PI / 2) + direction * (offset + widths[index] / 2) / radius;
             doc.save().translate(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle))
               .rotate(angle * 180 / Math.PI + (bottom ? -90 : 90));
-            doc.fillColor(red).text(char, -widths[index] / 2, -4.5, { lineBreak: false });
+            doc.fillColor(stampColor).text(char, -widths[index] / 2, -4.5, { lineBreak: false });
             doc.restore();
             offset += widths[index];
           });
         };
-        arcText('THANK YOU', false);
-        arcText('THANK YOU', true);
+        arcText(cancelled ? 'NO PAYMENT DUE' : 'THANK YOU', false);
+        arcText(cancelled ? 'INVOICE VOID' : 'THANK YOU', true);
         for (const angle of [-158, -145, -35, -22, 22, 35, 145, 158]) {
           const radians = angle * Math.PI / 180;
-          doc.circle(cx + 51 * Math.cos(radians), cy + 51 * Math.sin(radians), 1.4).fill(red);
+          doc.circle(cx + 51 * Math.cos(radians), cy + 51 * Math.sin(radians), 1.4).fill(stampColor);
         }
         doc.restore();
       }
