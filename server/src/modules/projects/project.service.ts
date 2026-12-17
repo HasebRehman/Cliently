@@ -575,10 +575,13 @@ export class ProjectService {
             // Existing milestone: update title, description, deadline, status (locked budget preserved)
             keptIds.add(m.id);
             const oldM = existingMap.get(m.id)!;
+            if (oldM.approvalStatus === MilestoneApprovalStatus.APPROVED && m.status && m.status !== oldM.status) {
+              throw new AppError('Approved milestone status cannot be changed.', 409, 'MILESTONE_APPROVED_LOCKED');
+            }
             const isNowCompleted = m.status === MilestoneStatus.COMPLETED && oldM.status !== MilestoneStatus.COMPLETED;
 
             await tx.milestone.update({
-              where: { id: m.id },
+              where: { id: m.id, ...(m.status && m.status !== oldM.status ? { approvalStatus: { not: MilestoneApprovalStatus.APPROVED } } : {}) },
               data: {
                 title: m.title,
                 description: m.description || null,
@@ -893,11 +896,14 @@ export class ProjectService {
     }
 
     // If milestone status is being marked as COMPLETED by Owner, send email to client
+    if (milestone.approvalStatus === MilestoneApprovalStatus.APPROVED && input.status && input.status !== milestone.status) {
+      throw new AppError('Approved milestone status cannot be changed.', 409, 'MILESTONE_APPROVED_LOCKED');
+    }
     const isNowCompleted = input.status === MilestoneStatus.COMPLETED && milestone.status !== MilestoneStatus.COMPLETED;
 
     const updated = await prisma.$transaction(async (tx) => {
       const result = await tx.milestone.update({
-        where: { id: milestone.id },
+        where: { id: milestone.id, ...(input.status && input.status !== milestone.status ? { approvalStatus: { not: MilestoneApprovalStatus.APPROVED } } : {}) },
         data: {
           ...(input.title !== undefined && { title: input.title }),
           ...(input.description !== undefined && { description: input.description }),
@@ -1074,9 +1080,13 @@ export class ProjectService {
       throw new AppError('Milestone not found.', 404, 'MILESTONE_NOT_FOUND');
     }
 
+    if (milestone.approvalStatus === MilestoneApprovalStatus.APPROVED) {
+      throw new AppError('Approved milestone status cannot be changed.', 409, 'MILESTONE_APPROVED_LOCKED');
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       const res = await tx.milestone.update({
-        where: { id: milestone.id },
+        where: { id: milestone.id, approvalStatus: { not: MilestoneApprovalStatus.APPROVED } },
         data: {
           status: MilestoneStatus.PENDING, // Automatically set to PENDING upon revision
           approvalStatus: MilestoneApprovalStatus.REVISION_REQUESTED,

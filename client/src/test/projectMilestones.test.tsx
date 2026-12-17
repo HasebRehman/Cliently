@@ -113,3 +113,13 @@ it('uses the cancelled card color independently of approval status', () => {
  const list = screen.getByRole('region', { name: 'Project milestone list' });
  expect(list.children[4]).toHaveClass('bg-rose-50/60');
 });
+
+it('locks the approved milestone status in the card and edit form', () => {
+ mount();
+ expect(screen.getByRole('button', { name: 'Status for Phase 3: AEO' })).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).not.toBeDisabled();
+ fireEvent.click(screen.getAllByTitle('Edit milestone')[2]);
+ expect(screen.getByRole('button', { name: 'Milestone status' })).toBeDisabled();
+ expect(screen.getByText('Approved milestone status is locked.')).toBeInTheDocument();
+ expect(mocks.patch).not.toHaveBeenCalled();
+});

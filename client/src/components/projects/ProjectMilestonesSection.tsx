@@ -229,7 +229,7 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
   };
 
   const handleQuickStatusChange = (m: Milestone, newStatus: MilestoneStatus) => {
-    if (!isOwner || newStatus === m.status || updateMutation.isPending) return;
+    if (!isOwner || m.approvalStatus === 'APPROVED' || newStatus === m.status || updateMutation.isPending) return;
     updateMutation.mutate({
       milestoneId: m.id,
       payload: { status: newStatus },
@@ -477,7 +477,7 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                         <div className="w-40">
                           <StyledDropdown portal label={`Status for ${m.title}`} value={m.status}
                             onChange={value => handleQuickStatusChange(m, value as MilestoneStatus)}
-                            disabled={updateMutation.isPending} options={milestoneStatusOptions} />
+                            disabled={isApproved || updateMutation.isPending} options={milestoneStatusOptions} />
                         </div>
                       </div>
                     ) : (
@@ -703,7 +703,8 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                 Status
               </label>
               <StyledDropdown portal label="Milestone status" value={editStatus}
-                onChange={value => setEditStatus(value as MilestoneStatus)} options={milestoneStatusOptions} disabled={updateMutation.isPending} />
+                onChange={value => setEditStatus(value as MilestoneStatus)} options={milestoneStatusOptions} disabled={milestoneToEdit?.approvalStatus === 'APPROVED' || updateMutation.isPending} />
+              {milestoneToEdit?.approvalStatus === 'APPROVED' && <p className="mt-1.5 text-xs text-slate-500">Approved milestone status is locked.</p>}
             </div>
           </div>
 

@@ -50,6 +50,7 @@ export interface MilestoneDraft {
   deadline: string;
   status?: MilestoneStatus;
   isExisting?: boolean;
+  approvalStatus?: string;
 }
 
 export interface ProjectFormModalProps {
@@ -305,6 +306,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
             budget: m.budget !== null && m.budget !== undefined ? String(m.budget) : '',
             deadline: m.deadline ? m.deadline.split('T')[0] : '',
             status: m.status,
+            approvalStatus: m.approvalStatus,
             isExisting: true,
           }))
         );
@@ -1165,7 +1167,7 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                       <StyledDropdown portal label={`Milestone ${idx + 1} status`}
                         value={m.status || 'PENDING'}
                         onChange={value => handleUpdateMilestone(idx, 'status', value)}
-                        disabled={isSubmitting}
+                        disabled={isSubmitting || m.approvalStatus === 'APPROVED'}
                         options={[
                           { value: 'PENDING', label: 'Pending' },
                           { value: 'IN_PROGRESS', label: 'In Progress' },
