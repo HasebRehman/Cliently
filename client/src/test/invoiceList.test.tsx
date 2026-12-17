@@ -51,6 +51,20 @@ it('requires payment confirmation before marking paid', async () => {
  fireEvent.click(screen.getByRole('button', { name: 'Confirm payment' }));
  await waitFor(() => expect(mocks.patch).toHaveBeenCalledWith('/invoices/i1/status', { status: 'PAID' }));
 });
+it.each([null, '', '   '])('hides Sent for a client without an email (%s)', async (email) => {
+ mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'DRAFT', total: 150, client: { name: 'Jane', email } }], pagination: { total: 1, totalPages: 1 } });
+ mount(); await screen.findByRole('link', { name: 'INV-100' });
+ fireEvent.click(screen.getByRole('button', { name: 'Invoice status' }));
+ expect(screen.queryByRole('option', { name: 'Sent' })).not.toBeInTheDocument();
+ expect(screen.getByRole('option', { name: 'Paid' })).toBeInTheDocument();
+ expect(screen.getByRole('option', { name: 'Cancelled' })).toBeInTheDocument();
+});
+it('offers Sent for a client with an email', async () => {
+ mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'DRAFT', total: 150, client: { name: 'Jane', email: 'jane@example.com' } }], pagination: { total: 1, totalPages: 1 } });
+ mount(); await screen.findByRole('link', { name: 'INV-100' });
+ fireEvent.click(screen.getByRole('button', { name: 'Invoice status' }));
+ expect(screen.getByRole('option', { name: 'Sent' })).toBeInTheDocument();
+});
 it('shows a locked paid badge without a status dropdown', async () => {
  mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'PAID', total: 150, client: { name: 'Jane' } }], pagination: { total: 1, totalPages: 1 } });
  mount(); await screen.findByRole('link', { name: 'INV-100' });

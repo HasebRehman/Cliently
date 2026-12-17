@@ -232,7 +232,7 @@ export const InvoiceListPage: React.FC = () => {
                     )}
                   </TableCell>
                   <TableCell>
-                    {currentRole === 'OWNER' ? <InvoiceStatusControl id={inv.id} status={inv.status} /> : <InvoiceStatusBadge status={inv.status} />}
+                    {currentRole === 'OWNER' ? <InvoiceStatusControl id={inv.id} status={inv.status} clientEmail={inv.client?.email} /> : <InvoiceStatusBadge status={inv.status} />}
                   </TableCell>
                   <TableCell className="text-slate-600">{formatDate(inv.issueDate)}</TableCell>
                   <TableCell className="text-slate-600">{formatDate(inv.dueDate)}</TableCell>
