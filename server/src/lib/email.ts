@@ -69,6 +69,9 @@ export async function sendEmail({
           subject,
           htmlContent: html,
           textContent: text || html.replace(/<[^>]*>?/gm, ''),
+          ...(attachments?.length ? {
+            attachment: attachments.map(file => ({ name: file.filename, content: Buffer.from(file.content).toString('base64') })),
+          } : {}),
         }),
       });
 
@@ -103,6 +106,9 @@ export async function sendEmail({
           subject,
           html,
           text: text || html.replace(/<[^>]*>?/gm, ''),
+          ...(attachments?.length ? {
+            attachments: attachments.map(file => ({ filename: file.filename, content: Buffer.from(file.content).toString('base64'), content_type: file.contentType })),
+          } : {}),
         }),
       });
 
