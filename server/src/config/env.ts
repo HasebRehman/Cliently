@@ -42,6 +42,7 @@ export const envSchema = z.object({
   GOOGLE_SERVICE_ACCOUNT_EMAIL: z.string().optional().default(process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || ''),
   GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY: z.string().optional().default(process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || ''),
   GEMINI_API_KEY: z.string().optional().default(process.env.GEMINI_API_KEY || ''),
+  GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
   APP_NAME: z.string().default('Cliently'),
 });
 

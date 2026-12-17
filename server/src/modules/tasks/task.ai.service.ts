@@ -129,56 +129,44 @@ JSON Schema format:
   }
 ]`;
 
-    const modelNames = [
-      'gemini-2.5-flash',
-      'gemini-flash-latest',
-      'gemini-2.5-pro',
-      'gemini-pro-latest',
-      'gemini-2.5-flash-lite',
-    ];
-    let lastError: any = null;
+    try {
+      const model = genAI.getGenerativeModel({
+        model: env.GEMINI_MODEL,
+        generationConfig: {
+          responseMimeType: 'application/json',
+        },
+      });
 
-    for (const modelName of modelNames) {
-      try {
-        const model = genAI.getGenerativeModel({
-          model: modelName,
-          generationConfig: {
-            temperature: 0.2,
-            responseMimeType: 'application/json',
-          },
-        });
+      const result = await model.generateContent([
+        { text: systemPrompt },
+        { text: `Here are the project specification files and requirements:\n\n${combinedRequirements}` },
+      ], { timeout: 60_000 });
 
-        const result = await model.generateContent([
-          { text: systemPrompt },
-          { text: `Here are the project specification files and requirements:\n\n${combinedRequirements}` },
-        ]);
+      const responseText = result.response.text().trim();
+      const cleanedText = responseText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
 
-        const responseText = result.response.text().trim();
-        const cleanedText = responseText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
-
-        const parsed = JSON.parse(cleanedText);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed.map((item) => ({
-            title: String(item.title || 'Untitled Task'),
-            description: String(item.description || ''),
-            priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(item.priority)
-              ? item.priority
-              : 'MEDIUM',
-            estimatedHours: typeof item.estimatedHours === 'number' ? item.estimatedHours : 8,
-            suggestedDaysFromNow: typeof item.suggestedDaysFromNow === 'number' ? item.suggestedDaysFromNow : 7,
-          }));
-        }
-      } catch (err: any) {
-        console.warn(`Attempt with model ${modelName} failed:`, err?.message || err);
-        lastError = err;
+      const parsed = JSON.parse(cleanedText);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((item) => ({
+          title: String(item.title || 'Untitled Task'),
+          description: String(item.description || ''),
+          priority: ['LOW', 'MEDIUM', 'HIGH', 'URGENT'].includes(item.priority)
+            ? item.priority
+            : 'MEDIUM',
+          estimatedHours: typeof item.estimatedHours === 'number' ? item.estimatedHours : 8,
+          suggestedDaysFromNow: typeof item.suggestedDaysFromNow === 'number' ? item.suggestedDaysFromNow : 7,
+        }));
       }
+      throw new AppError('The AI returned no tasks. Please try again with clearer requirements.', 502, 'AI_INVALID_RESPONSE');
+    } catch (err: any) {
+      if (err instanceof AppError) throw err;
+      const status = Number(err?.status);
+      console.warn('AI task generation failed', { model: env.GEMINI_MODEL, status: status || 'unknown' });
+      if (status === 404) throw new AppError('The configured AI model is unavailable. Update GEMINI_MODEL in the backend settings to a supported model.', 503, 'AI_MODEL_UNAVAILABLE');
+      if (status === 401 || status === 403 || status === 400) throw new AppError('The AI provider rejected the request. Check the backend Gemini API key, permissions, and model configuration.', 503, 'AI_CONFIG_ERROR');
+      if (status === 429) throw new AppError('The AI quota or rate limit has been reached. Check Google AI Studio usage and try again later.', 429, 'AI_RATE_LIMITED');
+      throw new AppError('AI task generation is temporarily unavailable. Please try again shortly.', 502, 'AI_GENERATION_FAILED');
     }
-
-    throw new AppError(
-      `AI Task Generation failed: ${lastError?.message || 'Unable to generate tasks from documents'}`,
-      500,
-      'AI_GENERATION_FAILED'
-    );
   }
 }
 
