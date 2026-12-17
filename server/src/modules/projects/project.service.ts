@@ -328,6 +328,10 @@ export class ProjectService {
           },
         },
         meetings: {
+          ...(ctx.role === 'CLIENT' ? { where: { attendees: { some: { OR: [
+            { userId: ctx.userId },
+            { client: { userId: ctx.userId, organizationId: ctx.organizationId } },
+          ] } } } } : {}),
           orderBy: { startTime: 'desc' },
           include: {
             createdBy: {

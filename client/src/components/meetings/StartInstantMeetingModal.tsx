@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils.js';
 interface ProjectOption {
   id: string;
   name: string;
+  client?: { name: string; email?: string | null };
 }
 
 interface StartInstantMeetingModalProps {
@@ -24,6 +25,7 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
   const { error: toastError, success: toastSuccess } = useToast();
 
   const [title, setTitle] = useState('');
+  const [includeClient, setIncludeClient] = useState(false);
   const [projectId, setProjectId] = useState<string>('');
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -46,12 +48,13 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
 
     setTitle('');
     setProjectId('');
+    setIncludeClient(false);
     setIsProjectOpen(false);
 
     api.get<any>('/projects?status=ACTIVE')
       .then((res) => {
         const list = Array.isArray(res) ? res : res?.data || [];
-        setProjects(list.map((p: any) => ({ id: p.id, name: p.name })));
+        setProjects(list.map((p: any) => ({ id: p.id, name: p.name, client: p.client })));
         if (list.length > 0) {
           setProjectId(list[0].id);
         }
@@ -66,8 +69,9 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
     setIsSubmitting(true);
 
     try {
-      const payload: { title?: string; projectId?: string } = {
+      const payload: { title?: string; projectId?: string; includeClient: boolean } = {
         title: title.trim() || 'Instant Team Meeting',
+        includeClient: Boolean(projects.find(p => p.id === projectId)?.client?.email?.trim()) && includeClient,
       };
 
       if (projectId) {
@@ -173,6 +177,7 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
                     <button
                       type="button"
                       onClick={() => {
+                        setIncludeClient(false);
                         setProjectId('');
                         setIsProjectOpen(false);
                       }}
@@ -191,6 +196,7 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
                           key={p.id}
                           type="button"
                           onClick={() => {
+                            setIncludeClient(false);
                             setProjectId(p.id);
                             setIsProjectOpen(false);
                           }}
@@ -209,9 +215,16 @@ export const StartInstantMeetingModal: React.FC<StartInstantMeetingModalProps> =
               </div>
 
               <p className="text-[11px] text-slate-500 mt-1">
-                Project team members and clients will be invited to participate.
+                Project team members will be included in this meeting.
               </p>
             </div>
+
+            {selectedProject?.client?.email?.trim() && <label className="flex items-start gap-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 cursor-pointer">
+              <input type="checkbox" checked={includeClient} onChange={event => setIncludeClient(event.target.checked)} disabled={isSubmitting} className="mt-0.5 h-4 w-4 accent-[#535C91]" />
+              <span><span className="block text-sm font-semibold text-slate-900">Include client in this meeting</span>
+                <span className="block text-xs text-slate-500 mt-1">{selectedProject.client.name} ({selectedProject.client.email})</span>
+                <span className="block text-xs text-slate-500 mt-1">When off, this meeting is visible to the team only.</span></span>
+            </label>}
 
             {/* Info Box */}
             <div className="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl flex items-start gap-2.5">

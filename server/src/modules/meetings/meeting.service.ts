@@ -96,7 +96,7 @@ export class MeetingService {
 
       where.OR = [
         { createdById: ctx.userId },
-        { attendees: { some: { OR: [{ userId: ctx.userId }, { clientId: client?.id }] } } },
+        { attendees: { some: { OR: [{ userId: ctx.userId }, ...(client ? [{ clientId: client.id }] : [])] } } },
       ];
     }
 
@@ -364,8 +364,9 @@ export class MeetingService {
       }
     }
 
-    // Project Client
-    if (project.client && project.client.email) {
+    const includeClient = input.includeClient === true && Boolean(project.client?.email?.trim());
+    // Only include the project's client when explicitly selected.
+    if (includeClient && project.client && project.client.email) {
       const clientEmail = project.client.email.toLowerCase();
       if (!attendeeMap.has(clientEmail)) {
         attendeeMap.set(clientEmail, {
@@ -404,6 +405,9 @@ export class MeetingService {
           role: a.role,
         })),
       });
+
+      // A team-only meeting must not appear in the client-visible project conversation.
+      if (!includeClient) return { meeting: createdMeeting, chatRoom: null, chatMessage: null };
 
       // Keep one stable project conversation even when meetings start concurrently.
       const chatIdentity = `${ctx.organizationId}:group:${`${project.name} Chat`.trim().toLowerCase()}`;
@@ -485,7 +489,7 @@ export class MeetingService {
     });
 
     // Keep the meeting metadata for the meeting response, without publishing it to chat.
-    const formattedMessage = {
+    const formattedMessage = meeting.chatMessage && meeting.chatRoom ? {
       id: meeting.chatMessage.id,
       roomId: meeting.chatRoom.id,
       senderId: meeting.chatMessage.senderId,
@@ -507,7 +511,7 @@ export class MeetingService {
       createdAt: meeting.chatMessage.createdAt,
       isRead: false,
       readBy: [],
-    };
+    } : null;
 
     // Generate JaaS token for fallback
     const jaasData = generateJaasToken({
@@ -539,7 +543,7 @@ export class MeetingService {
         appId: jaasData.appId,
         jwt: jaasData.token,
       },
-      chatRoomId: meeting.chatRoom.id,
+      chatRoomId: meeting.chatRoom?.id ?? null,
       chatMessage: formattedMessage,
     };
   }

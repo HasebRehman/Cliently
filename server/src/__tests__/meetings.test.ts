@@ -152,6 +152,13 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
     expect(prisma.meeting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ AND: [{ projectId: { in: [] } }] }) }));
   });
 
+  it('denies a client direct access to a team-only meeting', async () => {
+    (prisma.meeting.findFirst as any).mockResolvedValueOnce({ id: 'team-only', projectId: 'project', createdById: 'user-owner-1', attendees: [], status: 'live' });
+    (prisma.user.findUniqueOrThrow as any).mockResolvedValueOnce({ id: 'user-client-3', email: 'client@example.com' });
+    const res = await request(app).get('/api/v1/meetings/team-only').set('Authorization', `Bearer ${clientRoleToken}`).set('X-Organization-Id', orgId);
+    expect(res.status).toBe(403); expect(res.body.error.code).toBe('MEETING_ACCESS_DENIED');
+  });
+
   describe('POST /api/v1/projects/:projectId/meetings/instant', () => {
     it('creates an instant meeting and posts card in chat as OWNER', async () => {
       vi.mocked(prisma.project.findFirst).mockResolvedValueOnce({
@@ -254,7 +261,7 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
         .post('/api/v1/projects/proj-1/meetings/instant')
         .set('Authorization', `Bearer ${ownerToken}`)
         .set('X-Organization-Id', orgId)
-        .send({ title: 'Quick Sync' });
+        .send({ title: 'Quick Sync', includeClient: true });
 
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);

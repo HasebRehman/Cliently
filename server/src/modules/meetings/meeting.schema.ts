@@ -5,6 +5,7 @@ export const projectMeetingParamSchema = z.object({
 });
 
 export const createInstantMeetingBodySchema = z.object({
+  includeClient: z.boolean().optional(),
   title: z.string().min(1, 'Title cannot be empty').max(200, 'Title is too long').optional(),
   projectId: z.string().min(1, 'Project ID cannot be empty').optional(),
 });
