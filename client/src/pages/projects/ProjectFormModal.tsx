@@ -8,6 +8,7 @@ import { Input } from '../../components/ui/Input.js';
 import { Textarea } from '../../components/ui/Textarea.js';
 import { Button } from '../../components/ui/Button.js';
 import { DatePicker } from '../../components/ui/DatePicker.js';
+import { StyledDropdown } from '../../components/ui/StyledDropdown.js';
 import { Project, ProjectInput, ProjectStatus, MilestoneStatus } from '../../types/project.js';
 import { Client } from '../../types/client.js';
 import { api } from '../../lib/apiClient.js';
@@ -1161,16 +1162,16 @@ export const ProjectFormModal: React.FC<ProjectFormModalProps> = ({
                       <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase mb-1.5">
                         Status
                       </label>
-                      <select
+                      <StyledDropdown portal label={`Milestone ${idx + 1} status`}
                         value={m.status || 'PENDING'}
-                        onChange={(e) => handleUpdateMilestone(idx, 'status', e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-medium focus:outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-600 cursor-pointer"
-                      >
-                        <option value="PENDING">Pending</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="CANCELLED">Cancelled</option>
-                      </select>
+                        onChange={value => handleUpdateMilestone(idx, 'status', value)}
+                        disabled={isSubmitting}
+                        options={[
+                          { value: 'PENDING', label: 'Pending' },
+                          { value: 'IN_PROGRESS', label: 'In Progress' },
+                          { value: 'COMPLETED', label: 'Completed' },
+                          { value: 'CANCELLED', label: 'Cancelled' },
+                        ]} />
                     </div>
                     <div>
                       <Input
