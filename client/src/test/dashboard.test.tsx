@@ -1,15 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, cleanup } from '@testing-library/react';
+import { render, screen, cleanup, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom';
 import { DashboardPage } from '../pages/dashboard/DashboardPage.js';
-const mocks = vi.hoisted(() => ({ get: vi.fn(), role: 'OWNER' }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), role: 'OWNER', chartFails: false }));
 vi.mock('../contexts/AuthContext.js', () => ({ useAuth: () => ({ currentRole: mocks.role, activeOrg: { id: 'workspace', name: 'Test Company' }, user: { id: 'u', firstName: 'Haseeb' } }) }));
 vi.mock('../lib/apiClient.js', () => ({ api: { get: mocks.get } }));
-vi.mock('../pages/dashboard/DashboardCharts.js', () => ({ default: () => <div>Dashboard charts</div> }));
+vi.mock('../pages/dashboard/DashboardCharts.js', () => ({ default: () => { if (mocks.chartFails) throw new Error('Failed to fetch dynamically imported module'); return <div>Dashboard charts</div>; } }));
 const data = { currency: 'USD', totalTasks: 10, completedTasks: 4, overdueTasks: 2, activeProjects: 3, totalProjects: 5, financials: { paid: 500, outstanding: 100 }, projects: [], upcomingTasks: [], recentInvoices: [], taskStatus: [], activity: [], billing: [] };
 function mount() { return render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter><DashboardPage /></MemoryRouter></QueryClientProvider>); }
-beforeEach(() => { cleanup(); vi.clearAllMocks(); mocks.role = 'OWNER'; mocks.get.mockResolvedValue(data); });
+beforeEach(() => { cleanup(); vi.clearAllMocks(); mocks.role = 'OWNER'; mocks.chartFails = false; mocks.get.mockResolvedValue(data); });
 describe('Dashboard access and data', () => {
   it('shows owner client and team actions and live workspace statistics', async () => {
     mount();
@@ -39,4 +39,32 @@ describe('Dashboard access and data', () => {
     expect(screen.queryByRole('link', { name: /Add Client|Add Team/ })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /View my tasks/ })).toHaveAttribute('href', '/tasks');
   });
+});
+
+it('keeps the member dashboard usable when the chart module cannot load', async () => {
+ mocks.role = 'MEMBER'; mocks.chartFails = true;
+ mocks.get.mockResolvedValue({ ...data, financials: null, billing: null });
+ const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+ try {
+  mount();
+  expect(await screen.findByText('Charts could not be loaded')).toBeInTheDocument();
+  expect(screen.getByText('Assigned tasks')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: /View my tasks/ })).toHaveAttribute('href', '/tasks');
+  expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+ } finally { log.mockRestore(); }
+});
+it('renders the member dashboard after navigating away and returning with cached data', async () => {
+ mocks.role = 'MEMBER'; mocks.get.mockResolvedValue({ ...data, financials: null, billing: null });
+ const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+ render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/tasks']}><Routes>
+  <Route path="/tasks" element={<Link to="/dashboard">Dashboard</Link>} />
+  <Route path="/dashboard" element={<DashboardPage />} />
+ </Routes></MemoryRouter></QueryClientProvider>);
+ fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }));
+ expect(await screen.findByText('Assigned tasks')).toBeInTheDocument();
+ expect(await screen.findByText('Dashboard charts')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('link', { name: /View my tasks/ }));
+ fireEvent.click(await screen.findByRole('link', { name: 'Dashboard' }));
+ expect(await screen.findByText('Assigned tasks')).toBeInTheDocument();
+ expect(await screen.findByText('Dashboard charts')).toBeInTheDocument();
 });

@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar.js';
 import { TopNav } from './TopNav.js';
 import { ToastContainer } from '../ui/Toast.js';
 import { cn } from '../../lib/utils.js';
+import { PageErrorBoundary } from '../ui/PageErrorBoundary.js';
 
 export const AppLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -52,7 +53,7 @@ export const AppLayout: React.FC = () => {
               : 'flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl'
           )}
         >
-          <Outlet />
+          <PageErrorBoundary key={location.pathname}><Outlet /></PageErrorBoundary>
         </main>
       </div>
 
