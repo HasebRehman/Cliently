@@ -1,4 +1,4 @@
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { prisma } from '../../lib/prisma.js';
 import { AppError } from '../../middlewares/errorHandler.js';
 import { TenantContext } from '../../types/express.js';
@@ -9,11 +9,26 @@ import { clearProjectParticipation } from './projectRemoval.js';
 
 export class MemberService {
   /**
-   * List all members of the active organization
+   * Owners see the workspace; members see owners and teammates on shared projects.
    */
   async listMembers(ctx: TenantContext) {
+    let visibleProjectIds: Set<string> | null = null;
+    const where: Prisma.MembershipWhereInput = { organizationId: ctx.organizationId };
+    if (ctx.role === 'MEMBER') {
+      const membership = await prisma.membership.findUnique({
+        where: { userId_organizationId: { userId: ctx.userId, organizationId: ctx.organizationId } },
+      });
+      if (!membership) throw new AppError('Member not found in this organization.', 403, 'FORBIDDEN_TENANT_ACCESS');
+      visibleProjectIds = new Set([...membership.projectIds, ...(membership.projectId ? [membership.projectId] : [])]);
+      const projectIds = [...visibleProjectIds];
+      where.OR = [
+        { role: Role.OWNER },
+        { userId: ctx.userId },
+        { role: Role.MEMBER, OR: [{ projectId: { in: projectIds } }, { projectIds: { hasSome: projectIds } }] },
+      ];
+    }
     const members = await prisma.membership.findMany({
-      where: { organizationId: ctx.organizationId },
+      where,
       include: {
         user: {
           select: {
@@ -46,10 +61,10 @@ export class MemberService {
     // Collect all project IDs to batch-fetch full project summaries
     const allProjectIds = new Set<string>();
     for (const m of members) {
-      if (m.projectId) allProjectIds.add(m.projectId);
+      if (m.projectId && (!visibleProjectIds || visibleProjectIds.has(m.projectId))) allProjectIds.add(m.projectId);
       const pids: string[] = (m as any).projectIds || [];
       if (Array.isArray(pids)) {
-        pids.forEach((pid) => allProjectIds.add(pid));
+        pids.filter(pid => !visibleProjectIds || visibleProjectIds.has(pid)).forEach((pid) => allProjectIds.add(pid));
       }
     }
 
@@ -80,7 +95,7 @@ export class MemberService {
           ...(Array.isArray(pids) ? pids : []),
           ...(m.projectId ? [m.projectId] : []),
         ])
-      );
+      ).filter(pid => !visibleProjectIds || visibleProjectIds.has(pid));
       const assignedProjects = assignedIds
         .map((pid) => projectsMap.get(pid))
         .filter(Boolean) as Array<{ id: string; name: string; client?: { id: string; name: string } | null }>;
@@ -89,9 +104,9 @@ export class MemberService {
         id: m.id,
         userId: m.userId,
         role: m.role,
-        projectId: m.projectId || assignedIds[0] || null,
+        projectId: (m.projectId && assignedIds.includes(m.projectId) ? m.projectId : assignedIds[0]) || null,
         projectIds: assignedIds,
-        project: m.project || assignedProjects[0] || null,
+        project: (m.projectId && assignedIds.includes(m.projectId) ? m.project : null) || assignedProjects[0] || null,
         projects: assignedProjects,
         user: m.user,
         createdAt: m.createdAt,
