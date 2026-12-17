@@ -72,13 +72,13 @@ it('shows a locked paid badge without a status dropdown', async () => {
  expect(screen.getByLabelText('Paid invoice locked')).toBeInTheDocument();
 });
 
-it('displays an existing Sent status without offering it in the menu', async () => {
- mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'SENT', total: 150, client: { name: 'Jane', email: 'jane@example.com' } }], pagination: { total: 1, totalPages: 1 } });
+it.each(['SENT', 'VIEWED', 'OVERDUE'])('displays the existing %s status while offering only Paid and Cancelled', async status => {
+ mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status, total: 150, client: { name: 'Jane', email: 'jane@example.com' } }], pagination: { total: 1, totalPages: 1 } });
  mount(); await screen.findByRole('link', { name: 'INV-100' });
  const control = screen.getByRole('button', { name: 'Invoice status' });
- expect(control).toHaveTextContent('Sent');
+ expect(control).toHaveTextContent(status.charAt(0) + status.slice(1).toLowerCase());
  fireEvent.click(control);
- expect(screen.queryByRole('option', { name: 'Sent' })).not.toBeInTheDocument();
+ expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Paid', 'Cancelled']);
  expect(screen.getByRole('option', { name: 'Paid' })).toBeInTheDocument();
  expect(screen.getByRole('option', { name: 'Cancelled' })).toBeInTheDocument();
 });
