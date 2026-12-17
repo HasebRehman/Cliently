@@ -3,14 +3,14 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Check } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
-export function StyledDropdown({ value, onChange, options, label, disabled = false, values, onValuesChange, portal = false }: {
+export function StyledDropdown({ value, onChange, options, label, disabled = false, values, onValuesChange, portal = false, displayValue }: {
   value?: string; onChange?: (value: string) => void;
   values?: string[]; onValuesChange?: (values: string[]) => void;
-  options: { value: string; label: string }[]; label: string; disabled?: boolean; portal?: boolean;
+  options: { value: string; label: string }[]; label: string; disabled?: boolean; portal?: boolean; displayValue?: string;
 }) {
   const multiple = values !== undefined;
   const selected = (id: string) => multiple ? (id ? values.includes(id) : values.length === 0) : id === value;
-  const summary = multiple ? (values.length ? options.filter((option) => values.includes(option.value)).map((option) => option.label).join(', ') : options.find((option) => !option.value)?.label || 'Unassigned') : options.find((option) => option.value === value)?.label || 'Select...';
+  const summary = multiple ? (values.length ? options.filter((option) => values.includes(option.value)).map((option) => option.label).join(', ') : options.find((option) => !option.value)?.label || 'Unassigned') : options.find((option) => option.value === value)?.label || displayValue || 'Select...';
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);

@@ -59,15 +59,26 @@ it.each([null, '', '   '])('hides Sent for a client without an email (%s)', asyn
  expect(screen.getByRole('option', { name: 'Paid' })).toBeInTheDocument();
  expect(screen.getByRole('option', { name: 'Cancelled' })).toBeInTheDocument();
 });
-it('offers Sent for a client with an email', async () => {
+it('also hides Sent for a client with an email', async () => {
  mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'DRAFT', total: 150, client: { name: 'Jane', email: 'jane@example.com' } }], pagination: { total: 1, totalPages: 1 } });
  mount(); await screen.findByRole('link', { name: 'INV-100' });
  fireEvent.click(screen.getByRole('button', { name: 'Invoice status' }));
- expect(screen.getByRole('option', { name: 'Sent' })).toBeInTheDocument();
+ expect(screen.queryByRole('option', { name: 'Sent' })).not.toBeInTheDocument();
 });
 it('shows a locked paid badge without a status dropdown', async () => {
  mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'PAID', total: 150, client: { name: 'Jane' } }], pagination: { total: 1, totalPages: 1 } });
  mount(); await screen.findByRole('link', { name: 'INV-100' });
  expect(screen.queryByRole('button', { name: 'Invoice status' })).not.toBeInTheDocument();
  expect(screen.getByLabelText('Paid invoice locked')).toBeInTheDocument();
+});
+
+it('displays an existing Sent status without offering it in the menu', async () => {
+ mocks.get.mockResolvedValue({ data: [{ id: 'i1', number: 'INV-100', status: 'SENT', total: 150, client: { name: 'Jane', email: 'jane@example.com' } }], pagination: { total: 1, totalPages: 1 } });
+ mount(); await screen.findByRole('link', { name: 'INV-100' });
+ const control = screen.getByRole('button', { name: 'Invoice status' });
+ expect(control).toHaveTextContent('Sent');
+ fireEvent.click(control);
+ expect(screen.queryByRole('option', { name: 'Sent' })).not.toBeInTheDocument();
+ expect(screen.getByRole('option', { name: 'Paid' })).toBeInTheDocument();
+ expect(screen.getByRole('option', { name: 'Cancelled' })).toBeInTheDocument();
 });

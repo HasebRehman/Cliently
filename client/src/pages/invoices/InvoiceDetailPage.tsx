@@ -167,7 +167,7 @@ export const InvoiceDetailPage: React.FC = () => {
         </Link>
 
         <div className="flex flex-wrap items-center gap-2">
-          {currentRole === 'OWNER' && <InvoiceStatusControl id={invoice.id} status={invoice.status} clientEmail={invoice.client?.email} />}
+          {currentRole === 'OWNER' && <InvoiceStatusControl id={invoice.id} status={invoice.status} />}
           <Button
             variant="secondary"
             size="sm"
