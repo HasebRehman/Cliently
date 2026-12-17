@@ -7,6 +7,13 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 vi.mock('../lib/apiClient.js', () => ({ api: mocks }));
 vi.mock('../contexts/AuthContext.js', () => ({ useAuth: () => ({ activeOrg: { currency: 'USD' } }) }));
 vi.mock('../contexts/ToastContext.js', () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+it.each(['2026-12-24T00:00:00.000Z', null])('uses the project local creation date when selecting a project (deadline: %s)', async (deadline) => {
+ const createdAt = new Date(2026, 11, 17, 1, 30).toISOString();
+ mocks.get.mockImplementation((path: string) => Promise.resolve(path.startsWith('/clients') ? { data: [{ id: 'client', name: 'Acme' }] } : path.startsWith('/projects') ? { data: [{ id: 'project', name: 'Local date project', createdAt, deadline, budget: 420 }] } : { currency: 'USD', defaultTaxRate: 0 }));
+ render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MemoryRouter initialEntries={['/invoices/new?clientId=client&projectId=project']}><InvoiceFormPage /></MemoryRouter></QueryClientProvider>);
+ await waitFor(() => expect(screen.getByText('Dec 17, 2026')).toBeInTheDocument());
+});
+
 it('uses styled selectors and submits the chosen client and line item', async () => {
  mocks.get.mockImplementation((path: string) => Promise.resolve(path.startsWith('/clients') ? { data: [{ id: 'client', name: 'Acme' }] } : path.startsWith('/projects') ? { data: [] } : { currency: 'USD', defaultTaxRate: 0 }));
  mocks.post.mockResolvedValue({ id: 'invoice' });

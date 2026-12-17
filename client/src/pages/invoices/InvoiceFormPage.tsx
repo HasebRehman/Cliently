@@ -17,7 +17,7 @@ import { Client } from '../../types/client.js';
 import { Project } from '../../types/project.js';
 import { OrgSettings } from '../../types/member.js';
 import { calculateLiveInvoiceTotals } from '../../lib/invoiceCalculator.js';
-import { formatMoney, getFriendlyErrorMessage } from '../../lib/utils.js';
+import { formatMoney, getFriendlyErrorMessage, toLocalDateInput } from '../../lib/utils.js';
 import {
   ArrowLeft,
   Plus,
@@ -92,8 +92,8 @@ export const InvoiceFormPage: React.FC = () => {
     queryFn: () => api.get<{ data: Client[] }>('/clients?limit=100'),
   });
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  const due30Str = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  const todayStr = toLocalDateInput(new Date());
+  const due30Str = toLocalDateInput(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
 
   const {
     register,
@@ -162,7 +162,7 @@ export const InvoiceFormPage: React.FC = () => {
         }
 
         if (selectedProject.createdAt) {
-          const formattedCreatedAt = selectedProject.createdAt.split('T')[0];
+          const formattedCreatedAt = toLocalDateInput(selectedProject.createdAt);
           if (hasAutofilledRef.current !== selectedProject.id || getValues('issueDate') === todayStr) {
             if (new Date(formattedCreatedAt) <= new Date(formattedDeadline)) {
               setValue('issueDate', formattedCreatedAt);
@@ -175,7 +175,7 @@ export const InvoiceFormPage: React.FC = () => {
         selectedProject.createdAt &&
         (hasAutofilledRef.current !== selectedProject.id || getValues('issueDate') === todayStr)
       ) {
-        setValue('issueDate', selectedProject.createdAt.split('T')[0]);
+        setValue('issueDate', toLocalDateInput(selectedProject.createdAt));
       }
 
       hasAutofilledRef.current = selectedProject.id;

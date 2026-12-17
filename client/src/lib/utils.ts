@@ -38,6 +38,12 @@ export function formatMoney(amount: number | string | undefined | null, currency
   return `${symbol}${formattedNumber}`;
 }
 
+/** Formats a timestamp as a date input value using the viewer's local calendar. */
+export function toLocalDateInput(value: string | Date): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 export function formatDate(date: string | Date | undefined | null): string {
   if (!date) return '—';
   try {
