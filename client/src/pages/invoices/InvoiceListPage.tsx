@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useEffect, useState } from 'react';
+import { keepPreviousData, useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient.js';
 import { Invoice } from '../../types/invoice.js';
 import { useAuth } from '../../contexts/AuthContext.js';
@@ -34,7 +34,7 @@ export const InvoiceListPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [page, setPage] = useState(1);
-  const [limit] = useState(10);
+  const limit = 5;
 
   const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -48,9 +48,10 @@ export const InvoiceListPage: React.FC = () => {
     ...(statusFilter !== 'ALL' ? { status: statusFilter } : {}),
   });
 
-  const { data, isLoading, isError, error: fetchError, refetch } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData, isError, error: fetchError, refetch } = useQuery({
     queryKey: ['invoices', { page, limit, search, statusFilter }],
     queryFn: () => api.get<{ data: Invoice[]; pagination: any }>(`/invoices?${queryParams.toString()}`),
+    placeholderData: keepPreviousData,
   });
 
   const deleteMutation = useMutation({
@@ -93,6 +94,10 @@ export const InvoiceListPage: React.FC = () => {
 
   const invoices: Invoice[] = Array.isArray(data) ? data : (data?.data || []);
   const pagination = (data as any)?.pagination || { total: invoices.length, totalPages: 1, page: 1 };
+  const totalPages = Math.max(1, pagination.totalPages);
+  useEffect(() => {
+    if (data && !isPlaceholderData && page > totalPages) setPage(totalPages);
+  }, [data, isPlaceholderData, page, totalPages]);
   const currency = activeOrg?.currency || 'USD';
 
   const statusTabs = currentRole === 'CLIENT'
@@ -299,11 +304,9 @@ export const InvoiceListPage: React.FC = () => {
             </TableBody>
           </Table>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 text-[11px] text-slate-400">
+          <div aria-label="Invoice pagination" className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2 text-xs text-slate-500">
             <span>Showing {(page - 1) * limit + 1}-{Math.min(page * limit, pagination.total)} of {pagination.total} invoices</span>
-            {pagination.totalPages > 1 ? (
-              <Pagination currentPage={page} totalPages={pagination.totalPages} totalItems={pagination.total} onPageChange={setPage} isLoading={isLoading} />
-            ) : <span>Newest invoices first</span>}
+            <Pagination currentPage={page} totalPages={totalPages} totalItems={pagination.total} onPageChange={setPage} isLoading={isFetching} />
           </div>
         </div>
       )}

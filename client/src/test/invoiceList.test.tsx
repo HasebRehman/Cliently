@@ -82,3 +82,45 @@ it.each(['SENT', 'VIEWED', 'OVERDUE'])('displays the existing %s status while of
  expect(screen.getByRole('option', { name: 'Paid' })).toBeInTheDocument();
  expect(screen.getByRole('option', { name: 'Cancelled' })).toBeInTheDocument();
 });
+
+it('keeps pagination visible for a single page with disabled boundary buttons', async () => {
+ mount(); await screen.findByRole('link', { name: 'INV-100' });
+ expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+ expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+ expect(screen.getByText('Showing 1-1 of 1 invoices')).toBeInTheDocument();
+});
+it('requests five invoices per page, keeps filters, and resets paging on search and status changes', async () => {
+ mocks.get.mockImplementation(async (path: string) => {
+  const params = new URLSearchParams(path.split('?')[1]); const page = Number(params.get('page'));
+  return { data: [{ id: `i${page}`, number: `INV-PAGE-${page}`, status: 'PAID', total: 100, client: { name: 'Jane' } }], pagination: { total: 11, totalPages: 3 } };
+ });
+ mount(); await screen.findByRole('link', { name: 'INV-PAGE-1' });
+ expect(mocks.get).toHaveBeenCalledWith(expect.stringContaining('page=1&limit=5'));
+ fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+ await screen.findByRole('link', { name: 'INV-PAGE-2' });
+ expect(screen.getByText('Showing 6-10 of 11 invoices')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+ await screen.findByRole('link', { name: 'INV-PAGE-3' });
+ expect(screen.getByText('Showing 11-11 of 11 invoices')).toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+ fireEvent.click(screen.getByRole('button', { name: 'Previous' }));
+ await screen.findByRole('link', { name: 'INV-PAGE-2' });
+ fireEvent.change(screen.getByRole('textbox', { name: 'Search invoices' }), { target: { value: 'Jane' } });
+ await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith(expect.stringContaining('page=1&limit=5&sortBy=createdAt&sortOrder=desc&search=Jane')));
+ await screen.findByRole('link', { name: 'INV-PAGE-1' });
+ fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+ await screen.findByRole('link', { name: 'INV-PAGE-2' });
+ fireEvent.click(screen.getByRole('button', { name: 'Sent' }));
+ await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith(expect.stringContaining('page=1&limit=5&sortBy=createdAt&sortOrder=desc&search=Jane&status=SENT')));
+});
+it('returns to the last available page when invoices disappear from the current page', async () => {
+ mocks.get.mockImplementation(async (path: string) => {
+  const page = Number(new URLSearchParams(path.split('?')[1]).get('page'));
+  return { data: page === 1 ? [{ id: 'i1', number: 'INV-100', status: 'PAID', total: 100, client: { name: 'Jane' } }] : [], pagination: { total: page === 1 ? 6 : 5, totalPages: page === 1 ? 2 : 1 } };
+ });
+ mount(); await screen.findByRole('link', { name: 'INV-100' });
+ fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+ await waitFor(() => expect(mocks.get).toHaveBeenLastCalledWith(expect.stringContaining('page=2')));
+ await screen.findByRole('link', { name: 'INV-100' });
+ await waitFor(() => expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled());
+});
