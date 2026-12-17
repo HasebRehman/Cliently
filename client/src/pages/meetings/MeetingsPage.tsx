@@ -25,11 +25,10 @@ import { TableHeader, TableBody, TableRow, TableHead, TableCell } from '../../co
 import { cn } from '../../lib/utils.js';
 
 export const MeetingsPage: React.FC = () => {
-  const { currentRole, user } = useAuth();
+  const { currentRole } = useAuth();
   const { success, error } = useToast();
   const [showCalendarConnect, setShowCalendarConnect] = useState(false);
-  const [calendarConnected, setCalendarConnected] = useState(false);
-  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [, setCalendarConnected] = useState(false);
   const refreshCalendar = useCallback(async () => {
     if (currentRole === 'CLIENT') return;
     try { const result = await api.get<{ isConnected: boolean }>('/meetings/google/status'); setCalendarConnected(Boolean(result.isConnected)); } catch { setCalendarConnected(false); }
@@ -408,15 +407,6 @@ export const MeetingsPage: React.FC = () => {
                           {/* Actions */}
                           <TableCell className="text-right">
                             <div className="inline-flex items-center justify-end gap-2">
-                              {currentRole !== 'CLIENT' && (currentRole === 'OWNER' || meeting.createdById === user?.id) && isScheduled && !(meeting as any).googleEventId && (
-                                <button type="button" title="Sync to Google Calendar" aria-label={`Sync ${meeting.title} to Google Calendar`} disabled={syncingId === meeting.id} className="p-1.5 text-[#535C91] rounded-lg hover:bg-[#EEF4FF] transition-colors cursor-pointer" onClick={async () => {
-                                  if (!calendarConnected) { setShowCalendarConnect(true); return; }
-                                  setSyncingId(meeting.id);
-                                  try { await api.post(`/meetings/${meeting.id}/calendar-sync`); success('Meeting added to Google Calendar.'); await fetchMeetings(); }
-                                  catch (err: any) { error(err.message || 'Calendar sync failed.'); if (err.code === 'CALENDAR_REAUTH_REQUIRED' || err.code === 'CALENDAR_NOT_CONNECTED') { setCalendarConnected(false); setShowCalendarConnect(true); } }
-                                  finally { setSyncingId(null); }
-                                }}><Calendar className="w-4 h-4" /></button>
-                              )}
                               {isJoinWindow ? (
                                 <button
                                   type="button"
