@@ -175,6 +175,11 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
             refreshUnreadCount();
           }
 
+          if (data.type === 'PROJECT_ACCESS_CHANGED' && data.organizationId === activeOrgId) {
+            for (const key of ['project', 'projects', 'tasks', 'meetings', 'chat', 'notifications', 'dashboard']) {
+              void queryClient.invalidateQueries({ queryKey: [key] });
+            }
+          }
           if (data.type === 'NOTIFICATIONS_CHANGED' && data.organizationId === activeOrgId) {
             queryClient.invalidateQueries({ queryKey: ['notifications', user?.id, activeOrgId] });
           }

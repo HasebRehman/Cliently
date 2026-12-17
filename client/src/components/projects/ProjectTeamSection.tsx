@@ -71,7 +71,7 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
       return api.patch(`/members/${member.id}`, { projectIds });
     },
     onSuccess: async () => {
-      await Promise.all(['project', 'projects', 'tasks', 'dashboard', 'organization'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+      await Promise.all(['project', 'projects', 'tasks', 'meetings', 'chat', 'dashboard', 'organization'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
       setMemberToRemove(null);
       success('Team member removed from this project.');
     },
@@ -189,7 +189,7 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
 
       {memberToRemove && <ConfirmDialog isOpen onClose={() => { if (!removeFromProject.isPending) setMemberToRemove(null); }}
         onConfirm={() => removeFromProject.mutate(memberToRemove)} title="Remove from project?"
-        message={`Remove ${memberToRemove.user.firstName} ${memberToRemove.user.lastName} from ${project.name}? They will remain in the workspace and keep their other project assignments.`}
+        message={`Remove ${memberToRemove.user.firstName} ${memberToRemove.user.lastName} from ${project.name}? Their task assignments, meeting participation, and chat access for this project will be removed. They will remain in the workspace and keep their other project assignments.`}
         confirmLabel="Remove from Project" isDestructive isLoading={removeFromProject.isPending} />}
 
       <div className="p-6">

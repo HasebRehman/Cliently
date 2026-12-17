@@ -4,6 +4,8 @@ import { AppError } from '../../middlewares/errorHandler.js';
 import { TenantContext } from '../../types/express.js';
 import { UpdateMemberRoleInput, UpdateMemberDetailsInput } from './member.schema.js';
 import { broadcastSessionRevoked } from '../../lib/realtime.js';
+import { realtimeChat } from '../../lib/ws.js';
+import { clearProjectParticipation } from './projectRemoval.js';
 
 export class MemberService {
   /**
@@ -287,7 +289,15 @@ export class MemberService {
       }
     }
 
+    let removedRoomIds: string[] = [];
+    let removedProjectIds: string[] = [];
     const updated = await prisma.$transaction(async (tx) => {
+      if (resolvedProjectIds !== undefined) {
+        const current = await tx.membership.findUniqueOrThrow({ where: { id: memberId } });
+        const previousIds = [...new Set([...current.projectIds, ...(current.projectId ? [current.projectId] : [])])];
+        removedProjectIds = previousIds.filter(id => !resolvedProjectIds!.includes(id));
+        removedRoomIds = await clearProjectParticipation(tx, ctx.organizationId, targetMembership.userId, removedProjectIds);
+      }
       if (input.phone !== undefined) {
         await tx.user.update({
           where: { id: targetMembership.userId },
@@ -343,6 +353,13 @@ export class MemberService {
       return mem;
     });
 
+    for (const roomId of removedRoomIds) {
+      realtimeChat.removeUserFromRoom(targetMembership.userId, roomId);
+      realtimeChat.broadcastToUser(targetMembership.userId, { type: 'REMOVED_FROM_ROOM', roomId });
+    }
+    if (removedProjectIds.length) realtimeChat.broadcastToUser(targetMembership.userId, {
+      type: 'PROJECT_ACCESS_CHANGED', organizationId: ctx.organizationId, projectIds: removedProjectIds,
+    });
     const finalIds: string[] = (updated as any).projectIds || (updated.projectId ? [updated.projectId] : []);
     const assignedProjects = finalIds.length > 0
       ? await prisma.project.findMany({

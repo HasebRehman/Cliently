@@ -139,6 +139,19 @@ describe('Meetings Module (Instant Meetings & JaaS RS256 Auth)', () => {
     });
   });
 
+  it('denies former members direct meeting access, even if they used to host', async () => {
+    (prisma.meeting.findFirst as any).mockResolvedValueOnce({ id: 'old-meeting', projectId: 'removed-project', createdById: 'user-member-2', attendees: [], status: 'live' });
+    const res = await request(app).get('/api/v1/meetings/old-meeting').set('Authorization', `Bearer ${memberToken}`).set('X-Organization-Id', orgId);
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe('PROJECT_ACCESS_DENIED');
+  });
+  it('limits member meeting lists to current project assignments', async () => {
+    (prisma.meeting.findMany as any).mockResolvedValueOnce([]);
+    const res = await request(app).get('/api/v1/meetings').set('Authorization', `Bearer ${memberToken}`).set('X-Organization-Id', orgId);
+    expect(res.status).toBe(200);
+    expect(prisma.meeting.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ AND: [{ projectId: { in: [] } }] }) }));
+  });
+
   describe('POST /api/v1/projects/:projectId/meetings/instant', () => {
     it('creates an instant meeting and posts card in chat as OWNER', async () => {
       vi.mocked(prisma.project.findFirst).mockResolvedValueOnce({

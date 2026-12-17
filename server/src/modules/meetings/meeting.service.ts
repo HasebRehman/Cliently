@@ -17,6 +17,17 @@ import {
 } from './meeting.schema.js';
 
 export class MeetingService {
+  private async memberProjectIds(ctx: TenantContext): Promise<string[]> {
+    const membership = await prisma.membership.findUnique({ where: { userId_organizationId: { userId: ctx.userId, organizationId: ctx.organizationId } } });
+    return [...new Set([...(membership?.projectIds || []), ...(membership?.projectId ? [membership.projectId] : [])])];
+  }
+
+  private async requireProjectAccess(ctx: TenantContext, projectId: string) {
+    if (ctx.role === 'MEMBER' && !(await this.memberProjectIds(ctx)).includes(projectId)) {
+      throw new AppError('You are not assigned to this project.', 403, 'PROJECT_ACCESS_DENIED');
+    }
+  }
+
   /**
    * 0. List meetings for organization / active tenant
    */
@@ -71,6 +82,8 @@ export class MeetingService {
       where.projectId = query.projectId;
     }
 
+
+    if (ctx.role === 'MEMBER') where.AND = [{ projectId: { in: await this.memberProjectIds(ctx) } }];
 
     // If role is CLIENT, filter by meetings where the client is an attendee
     if (ctx.role === 'CLIENT') {
@@ -287,6 +300,8 @@ export class MeetingService {
     }
 
 
+    await this.requireProjectAccess(ctx, project.id);
+
     // 2. Fetch current user
     const currentUser = await prisma.user.findUniqueOrThrow({
       where: { id: ctx.userId },
@@ -303,7 +318,7 @@ export class MeetingService {
     const teamMemberships = await prisma.membership.findMany({
       where: {
         organizationId: ctx.organizationId,
-        role: { in: [Role.OWNER, Role.MEMBER] },
+        OR: [{ role: Role.OWNER }, { role: Role.MEMBER, OR: [{ projectId: project.id }, { projectIds: { has: project.id } }] }],
       },
       include: {
         user: {
@@ -619,6 +634,8 @@ export class MeetingService {
       }
     }
 
+    await this.requireProjectAccess(ctx, project.id);
+
     // 2. Fetch current host user
     const currentUser = await prisma.user.findUniqueOrThrow({
       where: { id: ctx.userId },
@@ -638,7 +655,7 @@ export class MeetingService {
     // 3. Fetch Selected Team Members
     const teamFilter: any = {
       organizationId: ctx.organizationId,
-      role: { in: [Role.OWNER, Role.MEMBER] },
+      OR: [{ role: Role.OWNER }, { role: Role.MEMBER, OR: [{ projectId: project.id }, { projectIds: { has: project.id } }] }],
     };
 
     if (input.attendeeUserIds && input.attendeeUserIds.length > 0) {
@@ -849,6 +866,7 @@ export class MeetingService {
     const meeting = await prisma.meeting.findFirst({ where: { id: meetingId, companyId: ctx.organizationId }, include: { attendees: true } });
     if (!meeting) throw new AppError('Meeting not found.', 404, 'MEETING_NOT_FOUND');
     if (ctx.role !== 'OWNER' && meeting.createdById !== ctx.userId) throw new AppError('Only the host or owner can sync this meeting.', 403, 'FORBIDDEN');
+    await this.requireProjectAccess(ctx, meeting.projectId);
     if (meeting.googleEventId) return { googleEventId: meeting.googleEventId, calendarSynced: true, htmlLink: undefined as string | undefined };
     const connection = await googleCalendarService.getStatus(meeting.createdById, ctx.organizationId);
     if (!connection.isConnected) throw new AppError('Connect Google Calendar before syncing the meeting.', 409, 'CALENDAR_NOT_CONNECTED');
@@ -921,6 +939,8 @@ export class MeetingService {
     if (!meeting) {
       throw new AppError('Meeting not found in this organization.', 404, 'MEETING_NOT_FOUND');
     }
+
+    await this.requireProjectAccess(ctx, meeting.projectId);
 
     const currentUser = await prisma.user.findUniqueOrThrow({
       where: { id: ctx.userId },
@@ -1071,6 +1091,8 @@ export class MeetingService {
     if (!meeting) {
       throw new AppError('Meeting not found in this organization.', 404, 'MEETING_NOT_FOUND');
     }
+
+    await this.requireProjectAccess(ctx, meeting.projectId);
 
     // Host check (org OWNER can also end)
     if (meeting.createdById !== ctx.userId && ctx.role !== 'OWNER') {

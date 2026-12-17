@@ -148,7 +148,9 @@ class RealtimeChatServer {
 
     switch (type) {
       case 'JOIN_ROOM': {
-        if (roomId) {
+        if (roomId && ws.userId) {
+          const participant = await prisma.chatParticipant.findUnique({ where: { roomId_userId: { roomId, userId: ws.userId } } });
+          if (!participant) { ws.send(JSON.stringify({ type: 'REMOVED_FROM_ROOM', roomId })); break; }
           this.joinRoom(ws, roomId);
           ws.send(JSON.stringify({ type: 'ROOM_JOINED', roomId }));
         }
@@ -283,6 +285,10 @@ class RealtimeChatServer {
       this.roomSockets.set(roomId, new Set());
     }
     this.roomSockets.get(roomId)!.add(ws);
+  }
+
+  removeUserFromRoom(userId: string, roomId: string): void {
+    for (const socket of this.userSockets.get(userId) || []) this.leaveRoom(socket, roomId);
   }
 
   leaveRoom(ws: AuthenticatedWebSocket, roomId: string): void {
