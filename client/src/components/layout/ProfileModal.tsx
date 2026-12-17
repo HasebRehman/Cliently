@@ -12,9 +12,10 @@ import { Camera, Trash2, Loader2 } from 'lucide-react';
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
+  embedded?: boolean;
 }
 
-export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) => {
+export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, embedded = false }) => {
   const { user, updateUser } = useAuth();
   const queryClient = useQueryClient();
   const { success, error: toastError } = useToast();
@@ -141,14 +142,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
     }
   };
 
-  return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      title="Profile Settings"
-      description="Manage your account profile details and avatar photo."
-      size="md"
-    >
+  const content = (
       <div className="space-y-6">
         {formError && (
           <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold rounded-xl">
@@ -248,7 +242,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
           />
 
           <div className="pt-3 flex items-center justify-end gap-3 border-t border-slate-100">
-            <Button
+            {!embedded && <Button
               type="button"
               variant="secondary"
               onClick={onClose}
@@ -256,7 +250,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
               className="font-medium cursor-pointer"
             >
               Cancel
-            </Button>
+            </Button>}
             <Button
               type="submit"
               variant="primary"
@@ -269,8 +263,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) =
           </div>
         </form>
       </div>
-    </Modal>
   );
+  return embedded ? content : <Modal isOpen={isOpen} onClose={onClose} title="Profile Settings" description="Manage your account profile details and avatar photo." size="md">{content}</Modal>;
 };
 
 export default ProfileModal;
