@@ -30,6 +30,7 @@ import {
   ChevronUp,
   MessageSquareWarning,
   Lock,
+  Loader2,
 } from 'lucide-react';
 
 const milestoneStatusOptions = [
@@ -125,11 +126,13 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
   const updateMutation = useMutation({
     mutationFn: ({ milestoneId, payload }: { milestoneId: string; payload: any }) =>
       api.patch(`/projects/${project.id}/milestones/${milestoneId}`, payload),
-    onSuccess: () => {
+    onSuccess: async () => {
       success('Milestone updated successfully');
       setMilestoneToEdit(null);
-      queryClient.invalidateQueries({ queryKey: ['project', project.id] });
-      queryClient.invalidateQueries({ queryKey: ['projects'] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['project', project.id] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+      ]);
     },
     onError: (err) => {
       error(getFriendlyErrorMessage(err));
@@ -219,7 +222,7 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
   };
 
   const handleQuickStatusChange = (m: Milestone, newStatus: MilestoneStatus) => {
-    if (!isOwner) return;
+    if (!isOwner || newStatus === m.status || updateMutation.isPending) return;
     updateMutation.mutate({
       milestoneId: m.id,
       payload: { status: newStatus },
@@ -440,10 +443,18 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                   <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0 max-w-full">
                     {/* Status Dropdown (Owner only) or Status Badge (Client & Member) */}
                     {isOwner ? (
-                      <div className="w-40">
-                        <StyledDropdown portal label={`Status for ${m.title}`} value={m.status}
-                          onChange={value => handleQuickStatusChange(m, value as MilestoneStatus)}
-                          disabled={updateMutation.isPending} options={milestoneStatusOptions} />
+                      <div className="flex items-center gap-2" aria-busy={updateMutation.isPending && updateMutation.variables?.milestoneId === m.id}>
+                        {updateMutation.isPending && updateMutation.variables?.milestoneId === m.id && (
+                          <span role="status" aria-label={`Updating status for ${m.title}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#535C91]">
+                            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                            <span className="sr-only">Updating milestone status...</span>
+                          </span>
+                        )}
+                        <div className="w-40">
+                          <StyledDropdown portal label={`Status for ${m.title}`} value={m.status}
+                            onChange={value => handleQuickStatusChange(m, value as MilestoneStatus)}
+                            disabled={updateMutation.isPending} options={milestoneStatusOptions} />
+                        </div>
                       </div>
                     ) : (
                       getStatusBadge(m.status)

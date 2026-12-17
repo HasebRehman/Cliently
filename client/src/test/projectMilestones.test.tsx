@@ -15,7 +15,7 @@ const project = { id: 'project', milestones: [
  { id: 'm4', title: 'Phase 4: GEO', budget: 300, deadline: '2026-12-28T00:00:00Z', status: 'PENDING' },
  { id: 'm5', title: 'Phase 5: Testing', budget: 130, deadline: null, status: 'PENDING' },
 ] } as unknown as Project;
-function mount() { return render(<QueryClientProvider client={new QueryClient()}><ProjectMilestonesSection project={project} /></QueryClientProvider>); }
+function mount(client = new QueryClient()) { return render(<QueryClientProvider client={client}><ProjectMilestonesSection project={project} /></QueryClientProvider>); }
 beforeEach(() => { vi.clearAllMocks(); mocks.role = 'OWNER'; mocks.patch.mockResolvedValue({}); });
 it('uses the shared dropdown in a portal and saves the chosen milestone status', async () => {
  const view = mount();
@@ -49,4 +49,36 @@ it('shows read-only status badges and hides management actions for members', () 
  expect(screen.queryByRole('button', { name: 'Add Milestone' })).not.toBeInTheDocument();
  expect(screen.queryByTitle('Edit milestone')).not.toBeInTheDocument();
  expect(screen.queryByText('Total Milestone Value')).not.toBeInTheDocument();
+});
+
+it('shows a loader only on the changed milestone until saving and refresh both finish', async () => {
+ let finishSave!: (value: unknown) => void;
+ let finishRefresh!: () => void;
+ mocks.patch.mockReturnValueOnce(new Promise(resolve => { finishSave = resolve; }));
+ const client = new QueryClient();
+ const refresh = new Promise<void>(resolve => { finishRefresh = resolve; });
+ vi.spyOn(client, 'invalidateQueries').mockReturnValue(refresh);
+ mount(client);
+ fireEvent.click(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' }));
+ fireEvent.click(screen.getByRole('option', { name: 'Completed' }));
+ expect(await screen.findByRole('status', { name: 'Updating status for Phase 1: Initial Discovery & Planning' })).toBeInTheDocument();
+ expect(screen.queryByRole('status', { name: 'Updating status for Phase 2: Redesign the site' })).not.toBeInTheDocument();
+ expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).toBeDisabled();
+ finishSave({});
+ await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
+ expect(screen.getByRole('status')).toBeInTheDocument();
+ finishRefresh();
+ await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+ expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).not.toBeDisabled();
+});
+
+it('clears the loader and reports an unsuccessful status change', async () => {
+ mocks.patch.mockRejectedValueOnce(new Error('Update failed'));
+ mount();
+ fireEvent.click(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' }));
+ fireEvent.click(screen.getByRole('option', { name: 'Completed' }));
+ await waitFor(() => expect(mocks.error).toHaveBeenCalled());
+ await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
+ expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).toHaveTextContent('Pending');
+ expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).not.toBeDisabled();
 });
