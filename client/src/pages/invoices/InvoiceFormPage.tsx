@@ -39,6 +39,7 @@ const invoiceFormSchema = z
   .object({
     clientId: z.string().min(1, 'Client is required'),
     projectId: z.string().optional().nullable(),
+    milestoneId: z.string().optional(),
     issueDate: z.string().min(1, 'Issue date is required'),
     dueDate: z.string().min(1, 'Due date is required'),
     items: z.array(invoiceItemSchema).min(1, 'At least one line item is required').max(100),
@@ -109,6 +110,7 @@ export const InvoiceFormPage: React.FC = () => {
     defaultValues: {
       clientId: defaultClientId,
       projectId: defaultProjectId || null,
+      milestoneId: '',
       issueDate: todayStr,
       dueDate: due30Str,
       items: [{ description: '', qty: 1, rate: 0 }],
@@ -118,13 +120,14 @@ export const InvoiceFormPage: React.FC = () => {
     },
   });
 
-  const { fields, append, remove } = useFieldArray({
+  const { fields, append, remove, replace } = useFieldArray({
     control,
     name: 'items',
   });
 
   const watchedClientId = watch('clientId');
   const watchedProjectId = watch('projectId');
+  const watchedMilestoneId = watch('milestoneId');
 
   // Fetch projects filtered by selected client
   const { data: clientProjectsData } = useQuery({
@@ -136,11 +139,34 @@ export const InvoiceFormPage: React.FC = () => {
   const selectedProject = useMemo(() => {
     return (clientProjectsData?.data || []).find((p) => p.id === watchedProjectId);
   }, [clientProjectsData, watchedProjectId]);
-
+  const isMilestoneProject = selectedProject?.billingType === 'MILESTONE_BASED';
+  const invoiceMilestones = (selectedProject?.milestones || []).filter(m => m.status !== 'CANCELLED');
+  const selectedMilestone = invoiceMilestones.find(m => m.id === watchedMilestoneId);
   const hasAutofilledRef = React.useRef<string | null>(null);
 
+  const clearMilestoneSelection = () => {
+    const items = getValues('items');
+    if (watchedMilestoneId || (!isEditing && items.length === 1 && items[0].description.endsWith(' - Project Deliverables'))) {
+      replace([{ description: '', qty: 1, rate: 0 }]);
+      setValue('issueDate', todayStr);
+      setValue('dueDate', due30Str);
+    }
+    setValue('milestoneId', '');
+    hasAutofilledRef.current = null;
+  };
+
+  const selectMilestone = (milestoneId: string) => {
+    if (!milestoneId) { clearMilestoneSelection(); return; }
+    setValue('milestoneId', milestoneId, { shouldDirty: true });
+    const milestone = invoiceMilestones.find(m => m.id === milestoneId);
+    if (!milestone || !selectedProject) return;
+    replace([{ description: `${selectedProject.name} - ${milestone.title}`, qty: 1, rate: Number(milestone.budget ?? 0) }]);
+    setValue('issueDate', toLocalDateInput(milestone.createdAt || selectedProject.createdAt || new Date()), { shouldDirty: true });
+    setValue('dueDate', milestone.deadline ? milestone.deadline.split('T')[0] : '', { shouldDirty: true });
+  };
+
   useEffect(() => {
-    if (!isEditing && selectedProject) {
+    if (!isEditing && selectedProject && !isMilestoneProject) {
       const currentItems = getValues('items') || [];
       const isFirstItemAutoOrEmpty =
         currentItems.length === 1 &&
@@ -180,7 +206,7 @@ export const InvoiceFormPage: React.FC = () => {
 
       hasAutofilledRef.current = selectedProject.id;
     }
-  }, [selectedProject, isEditing, getValues, setValue, due30Str, todayStr]);
+  }, [selectedProject, isMilestoneProject, isEditing, getValues, setValue, due30Str, todayStr]);
 
   useEffect(() => {
     if (existingInvoice) {
@@ -218,8 +244,9 @@ export const InvoiceFormPage: React.FC = () => {
 
   const mutation = useMutation({
     mutationFn: (data: InvoiceFormData) => {
+      const { milestoneId: _milestoneId, ...invoiceData } = data;
       const payload = {
-        ...data,
+        ...invoiceData,
         issueDate: new Date(data.issueDate).toISOString(),
         dueDate: new Date(data.dueDate).toISOString(),
         projectId: data.projectId || null,
@@ -244,6 +271,10 @@ export const InvoiceFormPage: React.FC = () => {
   });
 
   const onSubmit = (data: InvoiceFormData) => {
+    if (!isEditing && isMilestoneProject && !selectedMilestone) {
+      error('Please select a milestone for this invoice.');
+      return;
+    }
     mutation.mutate(data);
   };
 
@@ -334,6 +365,7 @@ export const InvoiceFormPage: React.FC = () => {
                       disabled={mutation.isPending}
                       onChange={(value) => {
                         field.onChange(value);
+                        clearMilestoneSelection();
                         setValue('projectId', null, { shouldDirty: true });
                       }}
                       options={[{ value: '', label: 'Choose a client...' }, ...clientOptions]}
@@ -356,7 +388,7 @@ export const InvoiceFormPage: React.FC = () => {
                     <StyledDropdown
                       label="Linked Project"
                       value={field.value || ''}
-                      onChange={field.onChange}
+                      onChange={value => { clearMilestoneSelection(); field.onChange(value); }}
                       disabled={!watchedClientId || mutation.isPending}
                       options={[{ value: '', label: 'None / Standalone' }, ...projectOptions]}
                     />
@@ -370,6 +402,15 @@ export const InvoiceFormPage: React.FC = () => {
                 )}
               </div>
             </div>
+
+            {!isEditing && isMilestoneProject && <div className="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4 space-y-2">
+              <label className="block text-xs font-bold text-slate-800">Select Milestone <span className="text-rose-500">*</span></label>
+              <StyledDropdown portal label="Select Milestone" value={watchedMilestoneId || ''}
+                disabled={mutation.isPending || invoiceMilestones.length === 0}
+                onChange={selectMilestone}
+                options={[{ value: '', label: 'Choose a milestone...' }, ...invoiceMilestones.map(m => ({ value: m.id, label: `${m.title} — ${formatMoney(Number(m.budget ?? 0), currency)}` }))]} />
+              <p className="text-xs text-slate-500">{invoiceMilestones.length ? 'Choose the milestone to fill its amount, creation date, and deadline. You can adjust the invoice before saving.' : 'This project has no available milestones. Add a milestone to the project first.'}</p>
+            </div>}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 pt-1">
               <Controller
@@ -401,10 +442,10 @@ export const InvoiceFormPage: React.FC = () => {
                     />
                   )}
                 />
-                {selectedProject?.deadline && (
+                {((!isMilestoneProject && selectedProject?.deadline) || (!isEditing && selectedMilestone?.deadline)) && (
                   <p className="text-[11px] text-[#535C91] font-semibold mt-1.5 flex items-center gap-1">
                     <Sparkles className="w-3 h-3" />
-                    Synced with project deadline
+                    {isMilestoneProject ? 'Synced with milestone deadline' : 'Synced with project deadline'}
                   </p>
                 )}
               </div>
@@ -425,9 +466,9 @@ export const InvoiceFormPage: React.FC = () => {
                   <span className="text-[11px] font-bold text-[#1B1A55] bg-[#1B1A55]/10 px-2 py-0.5 rounded-full">
                     {fields.length} {fields.length === 1 ? 'item' : 'items'}
                   </span>
-                  {selectedProject?.budget && (
+                  {(selectedMilestone || (!isMilestoneProject && selectedProject?.budget)) && (
                     <span className="text-[11px] font-semibold text-slate-600 bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
-                      Project Budget: {formatMoney(Number(selectedProject.budget), currency)}
+                      {selectedMilestone ? 'Milestone Budget' : 'Project Budget'}: {formatMoney(Number(selectedMilestone?.budget ?? selectedProject?.budget ?? 0), currency)}
                     </span>
                   )}
                 </div>
