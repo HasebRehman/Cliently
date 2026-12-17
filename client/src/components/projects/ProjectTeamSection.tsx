@@ -1,12 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import { Project, ProjectTeamMember } from '../../types/project.js';
-import { Users, Mail, Phone, Shield, Crown, Plus } from 'lucide-react';
+import { Users, Mail, Phone, Shield, Crown, Plus, UserMinus } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 import { useAuth } from '../../contexts/AuthContext.js';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/apiClient.js';
 import { OrgMember } from '../../types/member.js';
 import { Modal } from '../ui/Modal.js';
+import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { StyledDropdown } from '../ui/StyledDropdown.js';
 import { Button } from '../ui/Button.js';
 import { useToast } from '../../contexts/ToastContext.js';
@@ -20,7 +21,8 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
   const { user, currentRole, activeOrgId } = useAuth();
 
   const queryClient = useQueryClient();
-  const { success } = useToast();
+  const { success, error } = useToast();
+  const [memberToRemove, setMemberToRemove] = useState<ProjectTeamMember | null>(null);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [selectedMemberId, setSelectedMemberId] = useState('');
   // If the owner is not already in project.teamMembers, fetch org members to find the owner
@@ -56,6 +58,24 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
       setSelectedMemberId('');
       success('Team member assigned to this project.');
     },
+  });
+
+  const removeFromProject = useMutation({
+    mutationFn: async (target: ProjectTeamMember) => {
+      if (currentRole !== 'OWNER' || target.role !== 'MEMBER') throw new Error('Only owners can remove project members.');
+      const members = await api.get<OrgMember[]>('/members');
+      const member = members.find(item => item.user.id === target.user.id && item.role === 'MEMBER');
+      if (!member) throw new Error('This team member is no longer available.');
+      const projectIds = [...new Set([...(member.projectIds || []), ...(member.projectId ? [member.projectId] : [])])]
+        .filter(id => id !== project.id);
+      return api.patch(`/members/${member.id}`, { projectIds });
+    },
+    onSuccess: async () => {
+      await Promise.all(['project', 'projects', 'tasks', 'dashboard', 'organization'].map(key => queryClient.invalidateQueries({ queryKey: [key] })));
+      setMemberToRemove(null);
+      success('Team member removed from this project.');
+    },
+    onError: err => error(getFriendlyErrorMessage(err)),
   });
 
   const teamMembers = useMemo(() => {
@@ -167,6 +187,11 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
         </div>
       </Modal>
 
+      {memberToRemove && <ConfirmDialog isOpen onClose={() => { if (!removeFromProject.isPending) setMemberToRemove(null); }}
+        onConfirm={() => removeFromProject.mutate(memberToRemove)} title="Remove from project?"
+        message={`Remove ${memberToRemove.user.firstName} ${memberToRemove.user.lastName} from ${project.name}? They will remain in the workspace and keep their other project assignments.`}
+        confirmLabel="Remove from Project" isDestructive isLoading={removeFromProject.isPending} />}
+
       <div className="p-6">
         {/* Member Cards Grid */}
       {teamMembers.length === 0 ? (
@@ -252,6 +277,12 @@ export const ProjectTeamSection: React.FC<ProjectTeamSectionProps> = ({ project 
                       </a>
                     </div>
                   )}
+                  {currentRole === 'OWNER' && member.role === 'MEMBER' && <button type="button"
+                    onClick={() => setMemberToRemove(member)} disabled={removeFromProject.isPending}
+                    aria-label={`Remove ${fullName} from project`}
+                    className="inline-flex items-center gap-1 pt-2 text-xs font-semibold text-rose-600 hover:text-rose-700 disabled:opacity-50">
+                    <UserMinus className="w-3.5 h-3.5" aria-hidden="true" />Remove from Project
+                  </button>}
                 </div>
               </div>
             );
