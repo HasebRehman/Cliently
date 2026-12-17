@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Project, Milestone, MilestoneStatus } from '../../types/project.js';
 import { api } from '../../lib/apiClient.js';
@@ -39,6 +39,13 @@ const milestoneStatusOptions = [
   { value: 'COMPLETED', label: 'Completed' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ];
+
+const milestoneCardColors: Record<MilestoneStatus, string> = {
+  PENDING: 'border-slate-200 bg-slate-50/60 hover:border-slate-300',
+  IN_PROGRESS: 'border-blue-200 bg-blue-50/60 hover:border-blue-300',
+  COMPLETED: 'border-emerald-200 bg-emerald-50/60 hover:border-emerald-300',
+  CANCELLED: 'border-rose-200 bg-rose-50/60 hover:border-rose-300',
+};
 
 export interface ProjectMilestonesSectionProps {
   project: Project;
@@ -244,6 +251,24 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
   };
 
   const milestones = project.milestones || [];
+  const milestoneListRef = useRef<HTMLDivElement>(null);
+  const [listHeight, setListHeight] = useState<number>();
+
+  useLayoutEffect(() => {
+    const list = milestoneListRef.current;
+    if (!list || milestones.length <= 3) return;
+    const cards = Array.from(list.children).slice(0, 3) as HTMLElement[];
+    const measure = () => {
+      // Fit exactly the first three cards, including gaps and list padding.
+      const height = cards[2].getBoundingClientRect().bottom - cards[0].getBoundingClientRect().top + 8;
+      if (height > 8) setListHeight(height);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    cards.forEach(card => observer.observe(card));
+    return () => observer.disconnect();
+  }, [milestones, expandedRevisions]);
   const completedCount = milestones.filter((m) => m.status === 'COMPLETED').length;
   const approvedCount = milestones.filter((m) => m.approvalStatus === 'APPROVED').length;
   const totalMilestonesBudget = milestones.reduce((sum, m) => sum + (m.budget ? Number(m.budget) : 0), 0);
@@ -375,7 +400,10 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
           )}
         </div>
       ) : (
-        <div className="space-y-3.5">
+        <div ref={milestoneListRef} role="region" aria-label="Project milestone list"
+          tabIndex={milestones.length > 3 ? 0 : undefined}
+          style={milestones.length > 3 ? { maxHeight: listHeight ?? '36rem', scrollbarGutter: 'stable' } : undefined}
+          className={cn('grid auto-rows-max gap-3.5 p-1 -m-1 relative', milestones.length > 3 && 'overflow-y-auto overscroll-contain pr-2')}>
           {milestones.map((m, idx) => {
             const isApproved = m.approvalStatus === 'APPROVED';
             const isRevisionRequested = m.approvalStatus === 'REVISION_REQUESTED';
@@ -386,12 +414,8 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
               <div
                 key={m.id}
                 className={cn(
-                  'p-4 sm:p-5 bg-white border rounded-2xl transition-all duration-200 shadow-sm space-y-4 relative group',
-                  isApproved
-                    ? 'border-emerald-200/90 bg-emerald-50/10'
-                    : isRevisionRequested
-                    ? 'border-amber-200/90 bg-amber-50/10'
-                    : 'border-slate-200 hover:border-indigo-300 hover:shadow-md'
+                  'p-4 sm:p-5 border rounded-2xl transition-all duration-200 shadow-sm hover:shadow-md space-y-4 relative group',
+                  milestoneCardColors[m.status]
                 )}
               >
                 <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">

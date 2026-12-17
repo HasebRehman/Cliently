@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -13,9 +13,10 @@ const project = { id: 'project', milestones: [
  { id: 'm2', title: 'Phase 2: Redesign the site', budget: 650, deadline: '2026-12-22T00:00:00Z', status: 'IN_PROGRESS' },
  { id: 'm3', title: 'Phase 3: AEO', budget: 300, deadline: '2026-12-24T00:00:00Z', status: 'COMPLETED', approvalStatus: 'APPROVED' },
  { id: 'm4', title: 'Phase 4: GEO', budget: 300, deadline: '2026-12-28T00:00:00Z', status: 'PENDING' },
- { id: 'm5', title: 'Phase 5: Testing', budget: 130, deadline: null, status: 'PENDING' },
+ { id: 'm5', title: 'Phase 5: Testing', budget: 130, deadline: null, status: 'CANCELLED' },
 ] } as unknown as Project;
-function mount(client = new QueryClient()) { return render(<QueryClientProvider client={client}><ProjectMilestonesSection project={project} /></QueryClientProvider>); }
+function mount(client = new QueryClient(), selectedProject = project) { return render(<QueryClientProvider client={client}><ProjectMilestonesSection project={selectedProject} /></QueryClientProvider>); }
+afterEach(() => vi.restoreAllMocks());
 beforeEach(() => { vi.clearAllMocks(); mocks.role = 'OWNER'; mocks.patch.mockResolvedValue({}); });
 it('uses the shared dropdown in a portal and saves the chosen milestone status', async () => {
  const view = mount();
@@ -81,4 +82,34 @@ it('clears the loader and reports an unsuccessful status change', async () => {
  await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument());
  expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).toHaveTextContent('Pending');
  expect(screen.getByRole('button', { name: 'Status for Phase 1: Initial Discovery & Planning' })).not.toBeDisabled();
+});
+
+it('sizes the scroll region to three cards while keeping every milestone available', () => {
+ vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+  const title = this.querySelector('h4')?.textContent;
+  const index = project.milestones!.findIndex(milestone => milestone.title === title);
+  const top = 100 + Math.max(index, 0) * 164;
+  return { top, bottom: top + 150, height: 150, left: 0, right: 500, width: 500, x: 0, y: top, toJSON: () => ({}) };
+ });
+ mount();
+ const list = screen.getByRole('region', { name: 'Project milestone list' });
+ expect(list).toHaveStyle({ maxHeight: '486px' });
+ expect(list).toHaveClass('overflow-y-auto');
+ expect(list).toHaveAttribute('tabindex', '0');
+ expect(list.children).toHaveLength(5);
+ expect(screen.getByText('Phase 5: Testing')).toBeInTheDocument();
+});
+it('leaves short lists unconstrained and colors each milestone by its status', () => {
+ mount(new QueryClient(), { ...project, milestones: project.milestones!.slice(0, 3) });
+ const list = screen.getByRole('region', { name: 'Project milestone list' });
+ expect(list.style.maxHeight).toBe('');
+ expect(list).not.toHaveClass('overflow-y-auto');
+ expect(list.children[0]).toHaveClass('bg-slate-50/60');
+ expect(list.children[1]).toHaveClass('bg-blue-50/60');
+ expect(list.children[2]).toHaveClass('bg-emerald-50/60');
+});
+it('uses the cancelled card color independently of approval status', () => {
+ mount();
+ const list = screen.getByRole('region', { name: 'Project milestone list' });
+ expect(list.children[4]).toHaveClass('bg-rose-50/60');
 });
