@@ -9,6 +9,7 @@ import { Modal } from '../ui/Modal.js';
 import { Input } from '../ui/Input.js';
 import { Textarea } from '../ui/Textarea.js';
 import { DatePicker } from '../ui/DatePicker.js';
+import { StyledDropdown } from '../ui/StyledDropdown.js';
 import { ConfirmDialog } from '../ui/ConfirmDialog.js';
 import { formatDate, formatMoney, getFriendlyErrorMessage, cn } from '../../lib/utils.js';
 import {
@@ -30,6 +31,13 @@ import {
   MessageSquareWarning,
   Lock,
 } from 'lucide-react';
+
+const milestoneStatusOptions = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'IN_PROGRESS', label: 'In Progress' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
 
 export interface ProjectMilestonesSectionProps {
   project: Project;
@@ -275,11 +283,11 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
       {/* Header */}
       <div className="px-5 py-5 sm:px-6 bg-white text-slate-900 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-[#535C91] shrink-0">
             <MilestoneIcon className="w-5 h-5 text-[#535C91]" />
           </div>
-          <div>
+          <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2.5 flex-wrap">
               <h3 className="text-base font-bold text-slate-900 font-heading">
                 Project Milestones
@@ -299,9 +307,9 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex w-full sm:w-auto items-center justify-between gap-3">
           {!isMember && (
-            <div className="text-right hidden sm:block">
+            <div className="text-left sm:text-right">
               <span className="text-[11px] text-slate-500 font-medium block">Total Milestone Value</span>
               <span className="text-sm font-bold text-slate-900 font-heading">
                 {formatMoney(totalMilestonesBudget, currency)}
@@ -323,18 +331,18 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
         </div>
       </div>
 
-      <div className="p-6 space-y-6">
+      <div className="p-4 sm:p-6 space-y-5">
 
       {/* Progress Bar */}
       {milestones.length > 0 && (
-        <div className="space-y-1.5">
+        <div className="space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4">
           <div className="flex items-center justify-between text-xs text-slate-500 font-medium">
             <span>Milestone Progress</span>
             <span className="font-bold text-slate-800">{progressPercent}%</span>
           </div>
-          <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+          <div role="progressbar" aria-label="Milestone progress" aria-valuenow={progressPercent} aria-valuemin={0} aria-valuemax={100} className="w-full h-2 bg-slate-200/70 rounded-full overflow-hidden">
             <div
-              className="h-full bg-gradient-to-r from-purple-500 to-indigo-600 rounded-full transition-all duration-500"
+              className="h-full bg-gradient-to-r from-[#535C91] to-[#9290C3] rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -375,32 +383,32 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
               <div
                 key={m.id}
                 className={cn(
-                  'p-4.5 bg-white border rounded-2xl transition-all shadow-xs space-y-3 relative group',
+                  'p-4 sm:p-5 bg-white border rounded-2xl transition-all duration-200 shadow-sm space-y-4 relative group',
                   isApproved
                     ? 'border-emerald-200/90 bg-emerald-50/10'
                     : isRevisionRequested
                     ? 'border-amber-200/90 bg-amber-50/10'
-                    : 'border-slate-200 hover:border-purple-300'
+                    : 'border-slate-200 hover:border-indigo-300 hover:shadow-md'
                 )}
               >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-start gap-3 min-w-0">
+                <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
                     <span
                       className={cn(
-                        'w-7 h-7 rounded-xl font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow-2xs',
+                        'w-10 h-10 rounded-xl font-bold text-sm flex items-center justify-center shrink-0 mt-0.5 shadow-2xs',
                         isApproved
                           ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                           : isRevisionRequested
                           ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                          : 'bg-purple-100 text-purple-800 border border-purple-200'
+                          : 'bg-indigo-50 text-[#535C91] border border-indigo-100'
                       )}
                     >
                       {idx + 1}
                     </span>
 
-                    <div className="min-w-0 space-y-1">
+                    <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-sm font-bold text-slate-900 tracking-tight leading-snug">
+                        <h4 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight leading-snug break-words">
                           {m.title}
                         </h4>
 
@@ -429,29 +437,14 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 self-end sm:self-center shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0 max-w-full">
                     {/* Status Dropdown (Owner only) or Status Badge (Client & Member) */}
                     {isOwner ? (
-                      <select
-                        value={m.status}
-                        onChange={(e) => handleQuickStatusChange(m, e.target.value as MilestoneStatus)}
-                        disabled={updateMutation.isPending}
-                        className={cn(
-                          'text-xs font-bold rounded-xl px-3 py-1.5 border transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-purple-500/20 shadow-2xs',
-                          m.status === 'COMPLETED'
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                            : m.status === 'IN_PROGRESS'
-                            ? 'bg-blue-50 text-blue-800 border-blue-300'
-                            : m.status === 'CANCELLED'
-                            ? 'bg-rose-50 text-rose-800 border-rose-300'
-                            : 'bg-slate-100 text-slate-700 border-slate-300'
-                        )}
-                      >
-                        <option value="PENDING">Pending</option>
-                        <option value="IN_PROGRESS">In Progress</option>
-                        <option value="COMPLETED">Completed</option>
-                        <option value="CANCELLED">Cancelled</option>
-                      </select>
+                      <div className="w-40">
+                        <StyledDropdown portal label={`Status for ${m.title}`} value={m.status}
+                          onChange={value => handleQuickStatusChange(m, value as MilestoneStatus)}
+                          disabled={updateMutation.isPending} options={milestoneStatusOptions} />
+                      </div>
                     ) : (
                       getStatusBadge(m.status)
                     )}
@@ -488,7 +481,7 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                         <button
                           type="button"
                           onClick={() => openEditModal(m)}
-                          className="p-1.5 text-slate-500 hover:text-purple-700 hover:bg-purple-50 rounded-lg transition cursor-pointer"
+                          className="p-2 text-slate-500 hover:text-[#535C91] hover:bg-indigo-50 rounded-lg transition cursor-pointer"
                           title="Edit milestone"
                         >
                           <Edit2 className="w-4 h-4" />
@@ -496,7 +489,7 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                         <button
                           type="button"
                           onClick={() => setMilestoneToDelete(m)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                          className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                           title="Delete milestone"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -507,10 +500,10 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                 </div>
 
                 {/* Milestone Details Footer (Budget & Deadline) */}
-                <div className="flex flex-wrap items-center justify-between gap-4 pt-2.5 border-t border-slate-100 text-xs text-slate-600">
-                  <div className="flex flex-wrap items-center gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-100 text-xs text-slate-600">
+                  <div className="flex flex-wrap items-center gap-3">
                     {!isMember && (
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2">
                         <DollarSign className="w-3.5 h-3.5 text-emerald-600" />
                         <span className="font-medium text-slate-500">Budget:</span>
                         <span className="font-bold text-slate-900">
@@ -519,11 +512,11 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
                       </div>
                     )}
 
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 rounded-lg bg-slate-50 px-3 py-2">
                       <Calendar className="w-3.5 h-3.5 text-blue-600" />
                       <span className="font-medium text-slate-500">Due Date:</span>
                       <span className="font-semibold text-slate-800">
-                        {formatDate(m.deadline) || 'No date set'}
+                        {m.deadline ? formatDate(m.deadline) : 'No date set'}
                       </span>
                     </div>
                   </div>
@@ -599,16 +592,8 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
               <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase mb-1.5">
                 Status
               </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value as MilestoneStatus)}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-600"
-              >
-                <option value="PENDING">Pending</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
+              <StyledDropdown portal label="Milestone status" value={status}
+                onChange={value => setStatus(value as MilestoneStatus)} options={milestoneStatusOptions} disabled={addMutation.isPending} />
             </div>
           </div>
 
@@ -682,16 +667,8 @@ export const ProjectMilestonesSection: React.FC<ProjectMilestonesSectionProps> =
               <label className="block text-xs font-semibold text-slate-700 tracking-wide uppercase mb-1.5">
                 Status
               </label>
-              <select
-                value={editStatus}
-                onChange={(e) => setEditStatus(e.target.value as MilestoneStatus)}
-                className="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-medium focus:outline-none focus:ring-4 focus:ring-purple-500/15 focus:border-purple-600"
-              >
-                <option value="PENDING">Pending</option>
-                <option value="IN_PROGRESS">In Progress</option>
-                <option value="COMPLETED">Completed</option>
-                <option value="CANCELLED">Cancelled</option>
-              </select>
+              <StyledDropdown portal label="Milestone status" value={editStatus}
+                onChange={value => setEditStatus(value as MilestoneStatus)} options={milestoneStatusOptions} disabled={updateMutation.isPending} />
             </div>
           </div>
 
